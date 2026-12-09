@@ -48,7 +48,7 @@ export const NAV: NavCategory[] = [
     icon: "dash",
     items: [
       { key: "dashboard", href: "/dashboard", label: "Overview", description: "Target vs actual, today's work and what needs attention." },
-      { key: "approvals", href: "/approvals", label: "Approvals", description: "Requests waiting for your decision — visit fees, quotation discounts — and the ones you sent." },
+      { key: "approvals", href: "/approvals", label: "Approvals", description: "Requests waiting for your decision — tasks and board items, visit fees, quotation discounts, projects — and the ones you sent." },
       { key: "calendar", href: "/calendar", label: "Calendar", description: "Tasks, planned visits, events, campaigns, quotation deadlines and content in one place." },
       { key: "dash-team", href: "/dashboard/team", label: "Team & Sales KPI", description: "Each rep's performance: monthly target, orders, pipeline and activity discipline." },
     ],
