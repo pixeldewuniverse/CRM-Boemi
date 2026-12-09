@@ -1101,6 +1101,37 @@ export const boardViews = pgTable(
   (t) => [index("board_views_board_idx").on(t.boardId, t.position)],
 );
 
+/* ─────────────────────── WhatsApp (Cloud API) ─────────────────────── */
+
+/**
+ * Every WhatsApp message in and out (Meta Cloud API webhook + sends). The base
+ * for a shared inbox later; matched to a lead / account by phone number.
+ */
+export const whatsappMessages = pgTable(
+  "whatsapp_messages",
+  {
+    id: id(),
+    direction: text("direction").notNull(), // in | out
+    waMessageId: text("wa_message_id").unique(),
+    /** The customer's number (E.164, +62…), whichever way the message went. */
+    customerPhone: text("customer_phone").notNull(),
+    contactName: text("contact_name"),
+    type: text("type").notNull(), // text | template | image | document | … | unsupported
+    body: text("body"),
+    templateName: text("template_name"),
+    /** out: accepted | sent | delivered | read | failed · in: received */
+    status: text("status").notNull(),
+    error: text("error"),
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
+    customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    sentBy: uuid("sent_by").references(() => users.id, { onDelete: "set null" }),
+    payload: jsonb("payload").$type<unknown>(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("whatsapp_messages_phone_idx").on(t.customerPhone, t.createdAt), index("whatsapp_messages_created_idx").on(t.createdAt)],
+);
+
 /* ─────────────────────── Minutes of Meeting ─────────────────────── */
 
 export const meetingStatusEnum = pgEnum("meeting_status", ["draft", "published"]);

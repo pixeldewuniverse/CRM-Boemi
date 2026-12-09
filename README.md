@@ -259,6 +259,26 @@ Seed (`ensureBatch7Demo`):
 - beberapa follow-up yang lewat SLA;
 - satu tier yang di-override beserta alasannya.
 
+### WhatsApp API (persiapan)
+
+**Setting → WhatsApp** (`/settings/whatsapp`, Super Admin). Memakai **Meta Cloud API resmi** (tanpa BSP pihak ketiga). **Pengiriman default mati** (`WHATSAPP_ENABLED` ≠ `on`) karena Meta menagih per pesan terkirim.
+
+- **Halaman**: status konfigurasi (variabel yang kurang), koneksi & nomor (nama terverifikasi, quality rating), URL webhook, daftar template dari WhatsApp Manager, **Send a test message** (template ke satu nomor), opsi **Notifications by WhatsApp** per jenis notifikasi (default semua off; dikirim sebagai template utility `{{1}}` judul, `{{2}}` detail ke nomor HP di profil user), 25 pesan terakhir in/out.
+- **Webhook** `/api/whatsapp/webhook`: GET verifikasi (`hub.verify_token` = `WHATSAPP_VERIFY_TOKEN`), POST pesan masuk + status kirim, wajib tanda tangan `X-Hub-Signature-256` (HMAC `WHATSAPP_APP_SECRET`). Pesan masuk disimpan di `whatsapp_messages` dan dicocokkan ke lead/akun lewat nomor HP; retry Meta tidak menggandakan; status tidak pernah mundur. Ini fondasi shared inbox (fase berikutnya).
+- **Driver** `mock` untuk staging/test (tidak ada yang keluar dari server, webhook tanpa tanda tangan hanya bila `WHATSAPP_APP_SECRET` kosong), `cloud` untuk production. Logika: `src/lib/whatsapp.ts`.
+- Migration `0016_whatsapp.sql`.
+
+**Checklist yang disiapkan BOEMI:**
+1. Meta Business Manager (business.facebook.com) atas nama PT Boesa Alami Indonesia, **verifikasi bisnis** selesai.
+2. Nomor HP khusus untuk API — **belum/tidak dipakai di aplikasi WhatsApp/WhatsApp Business biasa** (atau dimigrasi), bisa menerima SMS/telepon untuk kode verifikasi.
+3. **Display name** "BOEMI Botanicals" disetujui Meta.
+4. App di developers.facebook.com dengan produk WhatsApp → catat **Phone Number ID** dan **WhatsApp Business Account ID**.
+5. **System User** (Business settings → Users → System users) dengan akses ke app & WABA, buat **token permanen** (izin `whatsapp_business_messaging`, `whatsapp_business_management`).
+6. **App secret** (App settings → Basic) dan satu **verify token** acak → simpan semua di Secret Manager.
+7. Webhook: Callback URL `https://<domain>/api/whatsapp/webhook`, verify token di atas, subscribe field **messages**.
+8. **Metode pembayaran** di WhatsApp Manager, lalu buat template (mis. `task_update`, kategori Utility, 2 variabel) dan tunggu disetujui.
+9. Setelah siap: isi env, `WHATSAPP_DRIVER=cloud`, cek **Setting → WhatsApp** (Connected), kirim test, baru `WHATSAPP_ENABLED=on` bila klien setuju biayanya.
+
 ### Approval untuk semua task
 
 Approval engine yang sama (Setting → Approval Workflows, inbox **Approvals**) sekarang juga untuk pekerjaan:
@@ -316,8 +336,10 @@ Script di `tests/e2e/*.cjs` (Node + Playwright, butuh server dengan data demo da
 ```bash
 npm run build && npm run db:migrate && SEED_ADMIN_PASSWORD=demo-password-123 npm run db:seed
 node .next/standalone/server.js &            # PORT=3123 HOSTNAME=127.0.0.1
-BASE_URL=http://127.0.0.1:3123 SEED_PASSWORD=demo-password-123 node tests/e2e/meetings.cjs   # juga: tests/e2e/approvals.cjs
+BASE_URL=http://127.0.0.1:3123 SEED_PASSWORD=demo-password-123 node tests/e2e/meetings.cjs   # juga: tests/e2e/approvals.cjs, tests/e2e/whatsapp.cjs
 ```
+
+`whatsapp.cjs` butuh server dengan `WHATSAPP_DRIVER=mock WHATSAPP_ENABLED=on WHATSAPP_APP_SECRET=test-app-secret WHATSAPP_VERIFY_TOKEN=verify-me-123`.
 
 Setiap file mencetak `PASS/FAIL` per cek dan `n/m passed`; exit code ≠ 0 bila ada yang gagal. Test memanggil Server Action langsung juga, untuk membuktikan penolakan terjadi di server.
 
@@ -451,6 +473,8 @@ Daftar lengkap dengan contoh ada di **`.env.example`**.
 | `QUALIFICATION_AI`, `QUALIFICATION_AI_PROVIDER`, `QUALIFICATION_MODEL` | | Lapis AI kualifikasi |
 | `GEMINI_API_KEY` | staging | Provider `gemini` |
 | `VERTEX_PROJECT`, `VERTEX_LOCATION` | production | Provider `vertex` |
+| `WHATSAPP_ENABLED`, `WHATSAPP_DRIVER`, `WHATSAPP_API_VERSION` | | WhatsApp: kirim on/off (default off), `cloud`/`mock`, versi Graph API |
+| `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WABA_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | bila WhatsApp dipakai | Nomor & akun bisnis, token System User, cek tanda tangan webhook, token verifikasi webhook |
 | `SEED_ADMIN_PASSWORD` | staging | Password akun demo; hapus setelah seed pertama |
 
 ## Belum dikerjakan (berikutnya)

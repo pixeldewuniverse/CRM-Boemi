@@ -186,6 +186,15 @@ Umum untuk semua skenario:
 | ADM-09 | **Import / Export**: import Leads (template), mode *Skip*; import Employees. | Ringkasan hasil + error report; lead hasil import diberi skor. | |
 | ADM-10 | **Audit Trail**. | Ada entri untuk create/update/delete/approve/export/import/override dari semua skenario di atas. | |
 
+### WhatsApp (Super Admin, staging dengan driver mock)
+
+| ID | Langkah | Hasil yang diharapkan | Hasil |
+| --- | --- | --- | --- |
+| WA-01 | **Setting → WhatsApp**. | Status driver, sending on/off, konfigurasi yang kurang, URL webhook. Manager/role lain: ditolak. | |
+| WA-02 | Kirim pesan uji ke nomor sendiri (template `hello_world`). Coba nomor tidak valid. | Diterima (di production: pesan masuk ke HP); nomor tidak valid ditolak. Tercatat di *Recent messages* dan audit. | |
+| WA-03 | Teknis: kirim POST ke `/api/whatsapp/webhook` tanpa / dengan tanda tangan salah, lalu yang benar dari nomor lead. | 401, 401, lalu pesan tampil di *Recent messages* dengan nama lead. | |
+| WA-04 | Centang satu jenis di *Notifications by WhatsApp* → Save. | Tersimpan; jenis lain tetap off. Tanpa `WHATSAPP_ENABLED=on` tidak ada pesan terkirim. | |
+
 ## Sistem (dicek oleh admin teknis)
 
 | ID | Langkah | Hasil yang diharapkan | Hasil |

@@ -34,7 +34,12 @@ export default async function IntegrationsPage() {
     { name: "Google Workspace", purpose: "Sign in with company Google accounts; Chat and Calendar reminders.", status: "Waiting for client", tone: "info" },
     { name: "Gemini (Vertex AI)", purpose: "AI lead qualification from visit notes, with a written reason.", status: "Planned", tone: "info" },
     { name: "Website & marketplaces", purpose: "Online orders into purchase history.", status: "Next stage", tone: "neutral" },
-    { name: "WhatsApp", purpose: "Notifications by WhatsApp.", status: "Not used — paid per message", tone: "neutral" },
+    {
+      name: "WhatsApp (Meta Cloud API)",
+      purpose: "Prepared: connection, templates, webhook for incoming messages, optional notifications. See Setting → WhatsApp.",
+      status: process.env.WHATSAPP_ENABLED === "on" ? "Sending on — paid per message" : process.env.WHATSAPP_PHONE_NUMBER_ID ? "Configured — sending off" : "Prepared — not connected yet",
+      tone: process.env.WHATSAPP_ENABLED === "on" ? "ok" : "neutral",
+    },
   ];
 
   return (

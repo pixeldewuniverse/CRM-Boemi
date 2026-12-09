@@ -3,6 +3,8 @@ import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { sendEmail } from "@/lib/email";
 import { sendPush } from "@/lib/push";
+import { getSetting } from "@/lib/settings";
+import { waConfig, waSendTemplate } from "@/lib/whatsapp";
 
 /**
  * Notification types. Channels: in-app, email and push (phone/laptop).
@@ -55,7 +57,7 @@ export async function notify(input: NotifyInput): Promise<void> {
 
   const [recipients, prefs] = await Promise.all([
     db
-      .select({ id: schema.users.id, email: schema.users.email })
+      .select({ id: schema.users.id, email: schema.users.email, phone: schema.users.phone })
       .from(schema.users)
       .where(and(inArray(schema.users.id, userIds), eq(schema.users.active, true))),
     db
@@ -114,6 +116,22 @@ export async function notify(input: NotifyInput): Promise<void> {
         // In-app notification is already stored; email failure is non-fatal.
         console.error("notification email failed", err);
       }
+    }
+  }
+
+  // WhatsApp (off by default — paid per message): only for the types switched on in Setting → WhatsApp.
+  if (waConfig().enabled) {
+    try {
+      const wa = await getSetting("whatsapp");
+      if (wa.notifyTypes.includes(input.type)) {
+        for (const user of recipients) {
+          if (!user.phone) continue;
+          const r = await waSendTemplate({ to: user.phone, template: wa.template, language: wa.language, params: [input.title, input.body ?? "—"] });
+          if (!r.ok) console.error("notification whatsapp failed", r.error);
+        }
+      }
+    } catch (err) {
+      console.error("notification whatsapp failed", err);
     }
   }
 

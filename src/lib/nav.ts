@@ -169,6 +169,7 @@ export const NAV: NavCategory[] = [
       { key: "set-master", href: "/settings/master-data", label: "Master Data", description: "Options used across every form.", roles: ADMIN_ONLY },
       { key: "set-templates", href: "/settings/templates", label: "Document Templates", description: "Numbering, tax and terms that appear on quotations and orders.", roles: ["sales_manager"] },
       { key: "set-integrations", href: "/settings/integrations", label: "Integrations", description: "How Sales & Marketing Tools connects to the other systems the business already uses.", roles: ADMIN_ONLY },
+      { key: "set-whatsapp", href: "/settings/whatsapp", label: "WhatsApp", description: "WhatsApp Business Platform (Meta Cloud API): connection, templates, webhook, test message. Sending stays off until switched on — every message is paid.", roles: ADMIN_ONLY },
       { key: "set-gcloud", href: "/settings/google-cloud", label: "Google Cloud", description: "Sales & Marketing Tools runs inside your company's own Google Cloud project. You own the project, the billing and the data.", roles: ADMIN_ONLY },
       { key: "set-audit", href: "/settings/audit", label: "Audit Trail", description: "Every data change is recorded: who, when and what.", roles: ADMIN_ONLY },
     ],

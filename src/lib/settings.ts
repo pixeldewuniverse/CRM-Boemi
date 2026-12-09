@@ -56,6 +56,12 @@ export const SETTINGS = {
   tasks: z.object({
     completionApproval: z.enum(["assigned", "all", "off"]),
   }),
+  /** WhatsApp notifications (paid per message): which types, sent with which approved template. */
+  whatsapp: z.object({
+    notifyTypes: z.array(z.string().max(60)).max(50),
+    template: z.string().regex(/^[a-z0-9_]{1,512}$/),
+    language: z.string().regex(/^[a-z]{2}(_[A-Z]{2})?$/),
+  }),
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS;
@@ -91,6 +97,7 @@ export const DEFAULTS: { [K in SettingKey]: Settings<K> } = {
   pipeline: { new: 10, contacted: 20, sampling: 35, quotation: 55, negotiation: 75 },
   qualification: { hotAt: 70, warmAt: 40, slaHot: 1, slaWarm: 3, slaCold: 7 },
   tasks: { completionApproval: "assigned" },
+  whatsapp: { notifyTypes: [], template: "task_update", language: "en" },
 };
 
 /** `db` may be a transaction, so callers inside one don't need a second connection. */
