@@ -9,6 +9,7 @@ import { dayNum, fromDay } from "@/lib/boards/dependency-rules";
 import { StatusPill } from "@/components/ui/pill";
 import { openNewBrief, type BriefOptions } from "./brief-form";
 import { ContentPanel } from "./content-panel";
+import { ContentGrid } from "./content-grid";
 
 export type Post = {
   id: string;
@@ -27,7 +28,7 @@ export type Post = {
   /** First image / MP4 of the newest design version (or a reference image before any design). */
   preview: { src: string; video: boolean; count: number; reference: boolean } | null;
 };
-type View = "month" | "week" | "list";
+type View = "month" | "week" | "list" | "grid";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -131,6 +132,7 @@ function Day({ date, label, muted, today, canCreate, minH, children }: { date: s
 export function ContentCalendar({
   posts,
   today,
+  nowKey,
   canCreate,
   options,
   people,
@@ -139,6 +141,8 @@ export function ContentCalendar({
 }: {
   posts: Post[];
   today: string;
+  /** "YYYY-MM-DD HH:MM" in WIB — where the grid's "Now" marker goes. */
+  nowKey: string;
   canCreate: boolean;
   options: BriefOptions;
   people: Record<string, string>;
@@ -314,13 +318,13 @@ export function ContentCalendar({
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <div role="tablist" aria-label="View" className="flex rounded-lg border border-line p-0.5">
-          {(["month", "week", "list"] as View[]).map((v) => (
+          {(["month", "week", "list", "grid"] as View[]).map((v) => (
             <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => changeView(v)} className={`rounded-md px-2.5 py-1 text-[13px] capitalize ${view === v ? "bg-accent-soft font-semibold text-accent" : "text-muted"}`}>
-              {v}
+              {v === "grid" ? "Instagram grid" : v}
             </button>
           ))}
         </div>
-        {view !== "list" && (
+        {(view === "month" || view === "week") && (
           <div className="flex items-center gap-2">
             <button type="button" className="btn px-2.5" aria-label={view === "week" ? "Previous week" : "Previous month"} onClick={() => shift(-1)}>
               ‹
@@ -345,12 +349,14 @@ export function ContentCalendar({
               </option>
             ))}
           </select>
+          {view !== "grid" && (
           <select aria-label="Channel" value={channel} onChange={(e) => setChannel(e.target.value)} className="input w-auto py-1 text-[13px]">
             <option value="">All channels</option>
             {CONTENT_CHANNELS.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
+          )}
           {turnCount > 0 && (
             <label className="flex items-center gap-1.5 text-[13px]">
               <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="size-4 accent-[var(--accent)]" />
@@ -367,7 +373,8 @@ export function ContentCalendar({
 
       {view === "month" && grid("min-h-28", false)}
       {view === "week" && grid("min-h-80", true)}
-      {view !== "list" && agenda(inRange, false, view === "week" ? "Nothing planned this week." : "Nothing planned this month.")}
+      {view === "grid" && <ContentGrid posts={posts.filter((p) => (!status || p.status === status) && (!mine || p.myTurn))} nowKey={nowKey} onOpen={open} />}
+      {(view === "month" || view === "week") && agenda(inRange, false, view === "week" ? "Nothing planned this week." : "Nothing planned this month.")}
       <ul aria-label="Status colours" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
         {CALENDAR_LEGEND.map((l) => (
           <li key={l.label} className="flex items-center gap-1.5">
@@ -382,7 +389,7 @@ export function ContentCalendar({
           </li>
         )}
       </ul>
-      {view !== "list" && <p className="hidden text-xs text-muted md:block">{canCreate ? "Hover a day and press + to start a brief. Drag a post to another day to move it." : "Click a post to see its brief and design."}</p>}
+      {(view === "month" || view === "week") && <p className="hidden text-xs text-muted md:block">{canCreate ? "Hover a day and press + to start a brief. Drag a post to another day to move it." : "Click a post to see its brief and design."}</p>}
       {view === "list" && agenda(shown, true, "No content matches these filters.")}
 
       {openId && (

@@ -160,6 +160,7 @@ Umum untuk semua skenario:
 | DSG-02 | Coba ubah *Kick-off with the Alas Harum GM* (bukan miliknya), drag kartunya di Kanban, geser barnya di Timeline. | Sel terkunci, kartu & bar tidak bisa dipindah. Bila dipaksa lewat server: "You can only edit items assigned to you." | |
 | DSG-03 | Board **Content Requests**: tambah item baru. | Item otomatis di-assign ke Sri. | |
 | DSG-04 | **Content Calendar** → klik post *Ready for design* → tab **Design** → upload PNG/JPG. | Preview muncul sebagai *Version 1*; status otomatis *In design*. | |
+| MKT-16 | Content Calendar → tab **Instagram grid**; centang **Hide drafts**; lalu buka di HP. | Grid 3 kolom seperti profil Instagram, terbaru di kiri atas, hanya post Instagram (tanpa Story). Post belum tayang: ring warna status + tanggal; *Published* polos; penanda **Now**. Hide drafts menyembunyikan brief/design. HP tetap 3 kolom. | |
 | DSG-05 | Klik **Submit for review** pada post *In design* yang belum punya file (mis. *Eco-friendly amenities*). Lalu upload file → submit lagi. | Pertama ditolak "Upload the design (v1)…"; setelah upload → *In review*, writer dapat notifikasi. | |
 | DSG-06 | Post *Revision* (*Hamper pre-orders are open*): baca catatan revisi, upload v2, **Resubmit for review**. | Catatan merah terlihat; v2 tersimpan terpisah dari v1; v1 tidak bisa dihapus. | |
 | DSG-07 | Coba drag post di kalender; cari tombol **+ Brief**. | Post tidak bisa di-drag; tidak ada tombol brief (hanya pihak writer). | |

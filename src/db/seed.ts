@@ -156,6 +156,7 @@ async function main() {
         await ensureBatch11Demo(tx as unknown as Db);
         await ensureBatch12Demo(tx as unknown as Db);
         await ensureBatch13Demo(tx as unknown as Db);
+        await ensureBatch14Demo(tx as unknown as Db);
       });
       return console.log("Demo data already present — skipping seed (batch 1 demo data checked).");
     }
@@ -186,6 +187,7 @@ async function main() {
       await ensureBatch11Demo(tx as unknown as Db);
       await ensureBatch12Demo(tx as unknown as Db);
       await ensureBatch13Demo(tx as unknown as Db);
+      await ensureBatch14Demo(tx as unknown as Db);
     });
     console.log("Seeded demo data: 8 users, 14 products, 12 accounts, leads, deals, quotations, orders (+12-month history), visits, tasks, campaigns, events, content.");
   } finally {
@@ -1630,5 +1632,39 @@ async function ensureBatch13Demo(db: Db) {
         createdAt: new Date(post.createdAt.getTime() - 5 * 86_400_000 + i * 60_000),
       })),
     );
+  }
+}
+
+/* ── batch 14: Instagram grid — older published posts so the profile grid has history ── */
+async function ensureBatch14Demo(db: Db) {
+  const a = schema.contentAssets;
+  const [any] = await db.select({ id: a.id }).from(a).where(sql`${a.url} like '/demo/content/ig-%'`).limit(1);
+  if (any) return;
+  const users = await db.select({ id: schema.users.id, email: schema.users.email }).from(schema.users);
+  const u = (e: string) => users.find((x) => x.email === `${e}@example.test`)?.id ?? null;
+  const writer = u("marketing");
+  const designer = u("designer");
+  // [title, demo date, time, format, key message, file]
+  const posts: [string, string, string, string, string, string][] = [
+    ["Hamper guide: three sizes", "2026-09-26", "18:00", "Feed", "Small, medium and grand hampers side by side, with what is inside each.", "ig-hamper-sizes.svg"],
+    ["New in: Rempah Body Scrub", "2026-10-01", "12:00", "Carousel", "Launch post — texture, ingredients and the 3 sizes.", "ig-rempah-scrub.svg"],
+    ["Trusted by 40+ spas in Bali", "2026-10-06", "10:00", "Feed", "Partner logos wall and one quote from a spa manager.", "ig-spa-partners.svg"],
+    ["Slow mornings with massage oil", "2026-10-11", "07:30", "Reels", "15-second pour shot with ambient sound.", "ig-oil-pour.svg"],
+    ["Workshop recap: scrub-making in Ubud", "2026-10-17", "19:00", "Carousel", "Photos from the therapist workshop, ending with the next date.", "ig-workshop.svg"],
+    ["Refill station: bring your bottle back", "2026-10-22", "11:00", "Feed", "10% off when guests refill at partner outlets.", "ig-eco-refill.svg"],
+  ];
+  for (const [title, date, time, format, keyMessage, file] of posts) {
+    const publishAt = T(date, time);
+    const created = new Date(publishAt.getTime() - 9 * 86_400_000);
+    const [item] = await db
+      .insert(schema.contentItems)
+      .values({ title, publishAt, channels: ["Instagram"], format, status: "published", writerId: writer, designerId: designer, objective: "Awareness", keyMessage, guideline: CONTENT_GUIDE, designVersion: 1, createdAt: created })
+      .returning({ id: schema.contentItems.id });
+    await db.update(schema.contentItems).set({ publishedUrl: `https://www.instagram.com/p/DEMO${item.id.slice(0, 8)}/` }).where(eq(schema.contentItems.id, item.id));
+    await db.insert(a).values({ contentId: item.id, kind: "design", version: 1, name: `${title} (v1).svg`, url: `/demo/content/${file}`, mime: "image/svg+xml", size: 4096, uploadedBy: designer, createdAt: new Date(created.getTime() + 3 * 86_400_000) });
+    await db.insert(schema.contentActivity).values([
+      { contentId: item.id, actorId: writer, type: "created", toStatus: "draft_brief", createdAt: created },
+      { contentId: item.id, actorId: writer, type: "status", fromStatus: "scheduled", toStatus: "published", createdAt: publishAt },
+    ]);
   }
 }

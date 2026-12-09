@@ -59,15 +59,15 @@ export const canComment = (role: string, userId: string, designerId: string | nu
 export const MAX_CONTENT_FILE_MB = 4;
 
 /** Calendar card colours per status: border + soft fill (text stays in the normal ink). */
-export const CALENDAR_TONE: Record<ContentStatus, { card: string; dot: string }> = {
-  draft_brief: { card: "border-muted/50 bg-surface-2", dot: "bg-muted" },
-  ready_for_design: { card: "border-muted/50 bg-surface-2", dot: "bg-muted" },
-  in_design: { card: "border-muted/50 bg-surface-2", dot: "bg-muted" },
-  in_review: { card: "border-warn bg-warn-soft", dot: "bg-warn" },
-  revision: { card: "border-bad bg-bad-soft", dot: "bg-bad" },
-  approved: { card: "border-violet bg-violet-soft", dot: "bg-violet" },
-  scheduled: { card: "border-info bg-info-soft", dot: "bg-info" },
-  published: { card: "border-ok bg-ok-soft", dot: "bg-ok" },
+export const CALENDAR_TONE: Record<ContentStatus, { card: string; dot: string; ring: string }> = {
+  draft_brief: { card: "border-muted/50 bg-surface-2", dot: "bg-muted", ring: "ring-muted/50" },
+  ready_for_design: { card: "border-muted/50 bg-surface-2", dot: "bg-muted", ring: "ring-muted/50" },
+  in_design: { card: "border-muted/50 bg-surface-2", dot: "bg-muted", ring: "ring-muted/50" },
+  in_review: { card: "border-warn bg-warn-soft", dot: "bg-warn", ring: "ring-warn" },
+  revision: { card: "border-bad bg-bad-soft", dot: "bg-bad", ring: "ring-bad" },
+  approved: { card: "border-violet bg-violet-soft", dot: "bg-violet", ring: "ring-violet" },
+  scheduled: { card: "border-info bg-info-soft", dot: "bg-info", ring: "ring-info" },
+  published: { card: "border-ok bg-ok-soft", dot: "bg-ok", ring: "ring-ok" },
 };
 export const CALENDAR_LEGEND: { label: string; dot: string }[] = [
   { label: "Brief / design", dot: "bg-muted" },
@@ -89,3 +89,8 @@ export function mediaSrc(a: MediaRef): { src: string; video: boolean } | null {
   if (a.url?.startsWith(DEMO_MEDIA) && !a.url.includes("..")) return { src: a.url, video };
   return null;
 }
+
+/** Instagram profile grid: Instagram posts that land on the grid (Stories don't). */
+export const onInstagramGrid = (p: { channels: string[]; format: string | null }) => p.channels.includes("Instagram") && p.format !== "Story";
+/** Still being briefed / designed — hidden by "Hide drafts" in the grid. */
+export const EARLY: ContentStatus[] = ["draft_brief", "ready_for_design", "in_design"];

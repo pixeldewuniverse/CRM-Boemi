@@ -315,6 +315,7 @@ Approval engine yang sama (Setting → Approval Workflows, inbox **Approvals**) 
 `/marketing/content` — kalender konten tempat brief, desain, review dan publish dikerjakan.
 
 - **Tampilan Month / Week / List** (CSS grid, minggu mulai Senin, WIB). Kartu punya **border penuh sesuai status** — abu-abu = brief/design, kuning = *In review*, merah = *Revision*, ungu = *Approved*, biru = *Scheduled*, hijau + ✓ = *Published* (legenda di bawah kalender); titik hijau = *giliranmu*.
+- **Tab Instagram grid** (`?view=grid`): pratinjau profil Instagram — header (logo, jumlah *posts / scheduled / planned*), grid 3 kolom tile 3:4 (di HP juga 3 kolom), terbaru di kiri atas. Hanya post channel **Instagram**, tanpa *Story*. Post yang belum tayang diberi ring warna status + tanggal; post *published* tampil polos seperti feed asli; penanda **Now** di post live terbaru. Ikon Carousel / Reels, hover = judul & status, klik = panel post. Toggle **Hide drafts**; filter status & *My turn* tetap berlaku. Persiapan Meta: urutan grid = tanggal publish, jadi nanti tinggal publish post *Scheduled* pada jamnya (lihat catatan Meta di bawah).
 - **Preview media di kalender**: setelah desain di-upload, gambar pertama versi desain terbaru tampil di kartu (Month: strip kecil; Week: ukuran asli format — 9:16 Reels/Story/Video, 1:1 Carousel, 4:5 Feed; List & HP: thumbnail kiri). MP4 tampil frame pertama dengan ▶, beberapa file = badge *1/3*, sebelum ada desain dipakai gambar referensi (badge *Ref*), desain berupa link saja = 🔗. File privat tetap lewat `/api/files` (aturan akses sama). Filter status, channel, *My turn*. Di HP: agenda per hari. URL `?view=week` dan `?open=<id>` bisa dibagikan (notifikasi langsung membuka post).
 - **Buat brief dari kalender**: tombol **+ Brief** atau **+** pada tanggal (tanggal terisi). Isi: judul, tanggal & jam publish, channel, format, campaign, writer, designer, objective, key message, guideline desain, caption, CTA, produk, hashtag; opsi *Send to the designer right away*.
 - **Drag post** ke hari lain = pindah tanggal (jam tetap). Hanya pihak writer; post *published* terkunci. Designer diberi tahu.
@@ -326,6 +327,15 @@ Approval engine yang sama (Setting → Approval Workflows, inbox **Approvals**) 
   - komentar: pihak writer + designer yang di-assign (yang lain hanya melihat).
 - **File**: JPG/PNG/WebP/PDF/MP4 maks. 4 MB (batas body request Vercel 4,5 MB), dicek dari isi file. File lebih besar → tempel link Canva/Drive. Disimpan lewat storage driver (`content/<postId>/…`) dan hanya bisa dibuka lewat `/api/files` oleh user yang bisa membuka Content Calendar.
 - Tabel baru: `content_assets`, `content_activity`; kolom `guideline`, `design_version`, `published_url` (migration `0012_content_calendar.sql`). Semua perubahan masuk audit trail.
+
+### Catatan persiapan Meta (Instagram publishing — belum dibangun)
+
+Arah ke depan: post *Scheduled* dipublish langsung dari tools ini lewat Instagram Graph API (akun Instagram Professional yang terhubung ke Facebook Page BOEMI, Meta app + review izin publish). Yang perlu disiapkan saat itu:
+
+- token & ID akun disimpan di Secret Manager / env (bukan di kode), halaman setting seperti WhatsApp;
+- Meta mengambil media dari URL publik → saat publish dibuat URL sementara (signed URL GCS) dari file privat; desain harus format yang diterima Meta (JPG/MP4 — SVG dummy hanya untuk demo);
+- cron per menit/5 menit memublish post *Scheduled* yang jamnya lewat → status *Published* + `published_url` terisi otomatis + activity log;
+- Carousel = beberapa file di versi desain yang sama (sudah didukung oleh urutan upload).
 
 ### Brand BOEMI Botanicals
 
@@ -344,7 +354,7 @@ Script di `tests/e2e/*.cjs` (Node + Playwright, butuh server dengan data demo da
 ```bash
 npm run build && npm run db:migrate && SEED_ADMIN_PASSWORD=demo-password-123 npm run db:seed
 node .next/standalone/server.js &            # PORT=3123 HOSTNAME=127.0.0.1
-BASE_URL=http://127.0.0.1:3123 SEED_PASSWORD=demo-password-123 node tests/e2e/meetings.cjs   # juga: approvals, whatsapp, meetings-more, meetings-views, content-preview, smoke
+BASE_URL=http://127.0.0.1:3123 SEED_PASSWORD=demo-password-123 node tests/e2e/meetings.cjs   # juga: approvals, whatsapp, meetings-more, meetings-views, content-preview, content-grid, smoke
 ```
 
 `whatsapp.cjs` butuh server dengan `WHATSAPP_DRIVER=mock WHATSAPP_ENABLED=on WHATSAPP_APP_SECRET=test-app-secret WHATSAPP_VERIFY_TOKEN=verify-me-123`.
@@ -356,6 +366,8 @@ Setiap file mencetak `PASS/FAIL` per cek dan `n/m passed`; exit code ≠ 0 bila 
 `src/db/seed.ts` mengisi data dummy dari demo (`src/db/demo/demo-data.json`): 8 user persona, 12 akun, 14 produk, lead, deal, quotation, order + riwayat 12 bulan, visit, task, target, campaign, event, konten. Tanggal digeser supaya "hari ini" di demo = hari seed dijalankan.
 
 Data Batch 1 (`ensureBatch1Demo`, aman dijalankan berulang — juga mengisi database staging yang sudah di-seed sebelumnya): satuan produk, catatan kontak, 13 log aktivitas, target 4 metrik (bulan ini & lalu), riwayat pembayaran deposit/pelunasan, status pengiriman, data perusahaan dummy untuk PDF, counter nomor dokumen yang melanjutkan nomor demo, 1 quotation draft dengan diskon 15% yang menunggu approval manager, tautan campaign di beberapa akun.
+
+Instagram grid (`ensureBatch14Demo`): 6 post Instagram *Published* (September–Oktober demo) dengan desain dummy `ig-*.svg`, supaya grid punya riwayat.
 
 Preview Content Calendar (`ensureBatch13Demo`): gambar desain dummy (SVG di `public/demo/content/`, palet BOEMI, label *DEMO DESIGN*) untuk post *Published, Scheduled, In review, In design* (carousel 3 slide), *Revision*, *Approved*, plus moodboard referensi pada satu *Draft brief*. Tidak memakai storage, jadi jalan di staging tanpa token Blob.
 

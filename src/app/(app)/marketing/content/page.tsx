@@ -11,14 +11,16 @@ import { NewBriefButton } from "@/components/content/brief-form";
 
 export const metadata: Metadata = { title: "Content Calendar" };
 const HREF = "/marketing/content";
-const VIEWS = ["month", "week", "list"] as const;
+const VIEWS = ["month", "week", "list", "grid"] as const;
 
 const wibTime = (d: Date) => d.toLocaleTimeString("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false });
 
 export default async function ContentPage({ searchParams }: PageProps<"/marketing/content">) {
   const user = await getCurrentUser();
   const params = await searchParams;
-  const today = ymd(await now());
+  const at = await now();
+  const today = ymd(at);
+  const nowKey = `${at.toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" })} ${wibTime(at)}`;
   const c = schema.contentItems;
   const a = schema.contentAssets;
   const db = getDb();
@@ -83,7 +85,7 @@ export default async function ContentPage({ searchParams }: PageProps<"/marketin
   return (
     <>
       <PageHeader href={HREF} actions={canCreate ? <NewBriefButton options={options} today={today} /> : undefined} />
-      <ContentCalendar posts={posts} today={today} canCreate={canCreate} options={options} people={people} initialView={view} initialOpen={open} />
+      <ContentCalendar posts={posts} today={today} nowKey={nowKey} canCreate={canCreate} options={options} people={people} initialView={view} initialOpen={open} />
     </>
   );
 }
