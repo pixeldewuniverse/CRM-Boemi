@@ -6,6 +6,7 @@ import { saveMeeting } from "@/app/actions/meetings";
 import { initialFormState, type FormState } from "@/lib/forms";
 import { FormCtx } from "@/components/forms/form-dialog";
 import { TextArea, TextField } from "@/components/forms/fields";
+import { MEETING_CATEGORIES, MEETING_CATEGORY_LABEL, MEETING_VISIBILITY, MEETING_VISIBILITY_LABEL } from "@/lib/meeting-options";
 
 type Person = { id: string; name: string; role: string };
 type BoardOpt = { id: string; name: string; groups: { id: string; name: string }[]; people: string[] };
@@ -33,8 +34,14 @@ export type MeetingValues = {
   summary: string;
   decisions: string;
   status: "draft" | "published";
+  category: string;
+  customerId: string;
+  visibility: string;
+  departmentId: string;
+  templateId: string;
   items: ActionRow[];
 };
+type Opt = { id: string; name: string };
 
 const PRIORITIES = [
   ["", "—"],
@@ -71,13 +78,31 @@ function mentions(text: string, people: Person[]) {
  * items; on a general MoM, one of the attendees. Publishing creates the board
  * items / tasks; rows already created are shown read-only.
  */
-export function MeetingForm({ initial, people, boards, me }: { initial: MeetingValues; people: Person[]; boards: BoardOpt[]; me: string }) {
+export function MeetingForm({
+  initial,
+  people,
+  boards,
+  me,
+  departments,
+  accounts,
+  templates,
+}: {
+  initial: MeetingValues;
+  people: Person[];
+  boards: BoardOpt[];
+  me: string;
+  departments: Opt[];
+  accounts: Opt[];
+  templates: Opt[];
+}) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveMeeting, initialFormState);
   const [boardId, setBoardId] = useState(initial.boardId);
   const [attendees, setAttendees] = useState<Set<string>>(() => new Set(initial.attendees));
   const [items, setItems] = useState<ActionRow[]>(() => (initial.items.length ? initial.items : []));
   const [filter, setFilter] = useState("");
   const [text, setText] = useState({ summary: initial.summary, decisions: initial.decisions });
+  const [category, setCategory] = useState(initial.category);
+  const [visibility, setVisibility] = useState(initial.visibility);
   const board = boards.find((b) => b.id === boardId);
   const published = initial.status === "published";
   const boardLocked = published && Boolean(initial.boardId);
@@ -104,6 +129,31 @@ export function MeetingForm({ initial, people, boards, me }: { initial: MeetingV
         }}
       >
         {initial.id && <input type="hidden" name="id" value={initial.id} />}
+        {initial.templateId && <input type="hidden" name="templateId" value={initial.templateId} />}
+
+        {!initial.id && templates.length > 0 && (
+          <section className="panel flex flex-wrap items-center gap-2 p-3 text-[13px]">
+            <label htmlFor="mom-template" className="font-semibold">
+              Start from a template
+            </label>
+            <select
+              id="mom-template"
+              defaultValue={initial.templateId}
+              onChange={(e) => window.location.assign(e.target.value ? `/projects/meetings/new?template=${e.target.value}` : "/projects/meetings/new")}
+              className="input w-auto py-1"
+            >
+              <option value="">— none —</option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            <Link href="/projects/meetings/templates" className="text-accent hover:underline">
+              Manage templates
+            </Link>
+          </section>
+        )}
 
         <section className="panel grid gap-3 p-4 sm:grid-cols-2">
           <h2 className="font-bold sm:col-span-2">Meeting</h2>
@@ -134,6 +184,63 @@ export function MeetingForm({ initial, people, boards, me }: { initial: MeetingV
             {boardLocked && <input type="hidden" name="boardId" value={initial.boardId} />}
             <p className={`text-xs ${err?.boardId ? "text-bad" : "text-muted"}`}>{err?.boardId ?? (board ? "Action items become items on this board (Kanban, Timeline, Calendar)." : "Action items become tasks in each PIC's Tasks & Follow-up.")}</p>
           </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="mom-category" className="text-[13px] font-semibold">
+              Category
+            </label>
+            <select id="mom-category" name="category" value={category} onChange={(e) => setCategory(e.target.value)} className="input">
+              {MEETING_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {MEETING_CATEGORY_LABEL[c]}
+                </option>
+              ))}
+            </select>
+          </div>
+          {category === "client" && (
+            <div className="flex min-w-0 flex-col gap-1">
+              <label htmlFor="mom-account" className="text-[13px] font-semibold">
+                Account
+              </label>
+              <select id="mom-account" name="customerId" defaultValue={initial.customerId} className={`input ${err?.customerId ? "border-bad" : ""}`}>
+                <option value="">—</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+              <p className={`text-xs ${err?.customerId ? "text-bad" : "text-muted"}`}>{err?.customerId ?? "The MoM also shows on the account's page."}</p>
+            </div>
+          )}
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor="mom-visibility" className="text-[13px] font-semibold">
+              Who can read
+            </label>
+            <select id="mom-visibility" name="visibility" value={visibility} onChange={(e) => setVisibility(e.target.value)} className="input">
+              {MEETING_VISIBILITY.map((v) => (
+                <option key={v} value={v}>
+                  {MEETING_VISIBILITY_LABEL[v]}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-muted">Author, attendees, PICs, Executive and Super Admin always can{board ? ", and anyone who sees the board" : ""}.</p>
+          </div>
+          {visibility === "department" && (
+            <div className="flex min-w-0 flex-col gap-1">
+              <label htmlFor="mom-dept" className="text-[13px] font-semibold">
+                Department
+              </label>
+              <select id="mom-dept" name="departmentId" defaultValue={initial.departmentId} className={`input ${err?.departmentId ? "border-bad" : ""}`}>
+                <option value="">Choose…</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+              <p className={`text-xs ${err?.departmentId ? "text-bad" : "text-muted"}`}>{err?.departmentId ?? "Everyone in it (and its sub-teams) and its head can read the minutes."}</p>
+            </div>
+          )}
           {board && (
             <div className="flex min-w-0 flex-col gap-1">
               <label htmlFor="mom-group" className="text-[13px] font-semibold">

@@ -35,6 +35,7 @@ export const NOTIFICATION_TYPES = {
   "meeting.published": { label: "Minutes of a meeting you attended", emailDefault: true },
   "meeting.action": { label: "Action item from a meeting assigned to you", emailDefault: true },
   "meeting.mention": { label: "You were mentioned in a MoM", emailDefault: false },
+  "meeting.scheduled": { label: "Recurring meeting today (draft MoM with the agenda)", emailDefault: true },
   "approval.requested": { label: "Request waiting for your approval", emailDefault: true },
   "approval.decided": { label: "Your request was approved/rejected", emailDefault: true },
   "account.password_reset": { label: "Your password was reset", emailDefault: true },

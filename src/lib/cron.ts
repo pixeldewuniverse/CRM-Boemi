@@ -8,6 +8,7 @@ import { audit } from "@/lib/audit";
 import { notify } from "@/lib/notifications";
 import { leadSlaJob } from "@/lib/qualification/contact";
 import { qualificationQueueJob } from "@/lib/qualification/queue";
+import { meetingSeriesJob } from "@/lib/meeting-series";
 
 /**
  * Scheduled jobs are plain HTTP endpoints protected by CRON_SECRET:
@@ -197,4 +198,5 @@ export const CRON_JOBS: Record<string, () => Promise<Record<string, unknown>>> =
   "expire-quotations": expireQuotations,
   "qualification-queue": qualificationQueueJob,
   "lead-sla": leadSlaJob,
+  "meeting-series": () => meetingSeriesJob(),
 };

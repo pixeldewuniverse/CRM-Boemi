@@ -302,6 +302,11 @@ Approval engine yang sama (Setting → Approval Workflows, inbox **Approvals**) 
 - **Aturan server** (`src/lib/meetings.ts`, `src/app/actions/meetings.ts`): MoM pada board hanya oleh editor penuh board itu, dan PIC harus orang yang bisa ditaruh di item board (anggota + departemen board); MoM umum: PIC harus salah satu peserta. Edit: penulis, Super Admin, editor penuh board. Lihat: penulis, peserta, PIC, yang bisa melihat board, Executive, Super Admin. Hapus: hanya draft (penulis/Super Admin). Board MoM yang sudah publish tidak bisa diganti.
 - **Print/PDF** `/print/meetings/<id>` dengan kop BOEMI. Board menampilkan tombol **Minutes · n** (daftar MoM board itu, + New MoM dengan board terisi).
 - Tabel `meetings`, `meeting_attendees`, `meeting_action_items` (migration `0014_minutes_of_meeting.sql`). Seed: MoM project Alas Harum (3 item di board), review sales Oktober (2 task), satu draft Marketing.
+- **Kategori**: Internal / Client / Vendor / Other (filter di daftar). Client → pilih akun; MoM tampil di panel **Meetings** halaman akun (dengan tombol **+ MoM** yang mengisi kategori & akun).
+- **Who can read**: *Attendees only* (default), *A department* (anggota departemen itu + sub-departemennya + kepala departemen), *Everyone at BOEMI*. Penulis, peserta, PIC, Executive, Super Admin, dan yang bisa melihat board selalu bisa membaca. Edit tetap: penulis, Super Admin, editor penuh board.
+- **Templates** (`/projects/meetings/templates`): judul, kategori, pembaca, board/grup, tempat, agenda tetap, peserta. **Use now** / "Start from a template" di form MoM; **Save as template** di halaman MoM. Template milik pemiliknya (Super Admin: semua).
+- **Meeting berulang**: template dengan jadwal *Every week / Every 2 weeks / Every month* (hari, jam WIB, pertemuan pertama). Job `meeting-series` tiap hari 06:00 WIB membuat **draft MoM** untuk hari itu (`MOM-…`, judul + tanggal), agenda = agenda template + **action item yang belum selesai dari meeting sebelumnya** dalam seri itu, lalu notifikasi *meeting.scheduled* ke pemilik & peserta. Aman dijalankan ulang (satu MoM per template per hari). Template bisa di-pause.
+- Migration `0017_meeting_templates.sql`. Seed: *Weekly Sales Sync* (Senin 09:00, dibaca departemen Sales), template *Content planning*, MoM Client *Quarterly review* di akun Komang, review sales Oktober dibaca seluruh Sales.
 
 ### Content Calendar (revisi)
 
@@ -420,6 +425,7 @@ Semua job adalah `GET /api/cron/<job>` dengan header **`Authorization: Bearer $C
 | `/api/cron/expire-quotations` | `5 0 * * *` — 00:05 | `5 17 * * *` | Quotation *sent* lewat *valid until* → *expired* |
 | `/api/cron/qualification-queue` | `*/5 * * * *` — tiap 5 menit | `20 0 * * *` | Sisa antrian skor lead/account, retry AI, bersihkan job lama |
 | `/api/cron/lead-sla` | `10 8-20 * * *` — tiap jam 08:10–20:10 | `0 1 * * *` | Lead lewat SLA kontak → owner, +1 hari → manager |
+| `/api/cron/meeting-series` | `0 6 * * *` — 06:00 | `0 23 * * *` | Meeting berulang → draft MoM (agenda + action item yang masih terbuka) + notifikasi |
 
 - **Cloud Scheduler**: `deploy/cloud-scheduler.sh` membuat/memperbarui keenam job (nama `smt-<job>`, zona waktu Asia/Jakarta, header Bearer). Contoh pemakaian ada di kepala file.
 - **Vercel**: terdaftar di `vercel.json`. Vercel Hobby hanya boleh cron harian, jadi antrian & SLA di staging sekali sehari; antrian tetap diproses langsung lewat `after()`.

@@ -2,10 +2,11 @@ import "server-only";
 import { and, asc, desc, eq, exists, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type { CurrentUser } from "@/lib/auth";
-import { boardAccess, visibleBoardsWhere } from "@/lib/boards/access";
+import { boardAccess, headedDepartments, visibleBoardsWhere } from "@/lib/boards/access";
 import { labelsOf } from "@/lib/boards/columns";
 import { between } from "@/lib/boards/positions";
 import { logActivity } from "@/lib/boards/write";
+import { customerScope } from "@/lib/customers";
 
 /**
  * Minutes of Meeting.
@@ -25,14 +26,28 @@ const m = schema.meetings;
 
 export const MEETING_PRIORITIES = ["critical", "high", "medium", "low"] as const;
 
+/** Departments whose "department" MoMs this user reads: own, its parent, and any they head (+ sub-departments). */
+async function readableDepartments(user: CurrentUser) {
+  const ids = new Set<string>(await headedDepartments(user));
+  if (user.departmentId) {
+    ids.add(user.departmentId);
+    const [d] = await getDb().select({ parent: schema.departments.parentId }).from(schema.departments).where(eq(schema.departments.id, user.departmentId));
+    if (d?.parent) ids.add(d.parent);
+  }
+  return [...ids];
+}
+
 /** WHERE for the MoM list (undefined = everything). */
 export async function visibleMeetingsWhere(user: CurrentUser): Promise<SQL | undefined> {
   if (user.role === "admin" || user.role === "executive") return undefined;
   const db = getDb();
   const boards = await visibleBoardsWhere(user);
   const visibleBoardIds = db.select({ id: schema.boards.id }).from(schema.boards).where(boards);
+  const depts = await readableDepartments(user);
   return or(
     eq(m.createdBy, user.id),
+    eq(m.visibility, "everyone"),
+    depts.length ? and(eq(m.visibility, "department"), inArray(m.departmentId, depts)) : undefined,
     exists(db.select({ one: sql`1` }).from(schema.meetingAttendees).where(and(sql`${schema.meetingAttendees.meetingId} = ${sql.identifier("meetings")}.${sql.identifier("id")}`, eq(schema.meetingAttendees.userId, user.id)))),
     exists(db.select({ one: sql`1` }).from(schema.meetingActionItems).where(and(sql`${schema.meetingActionItems.meetingId} = ${sql.identifier("meetings")}.${sql.identifier("id")}`, eq(schema.meetingActionItems.picId, user.id)))),
     inArray(m.boardId, visibleBoardIds),
@@ -242,27 +257,66 @@ export async function actionItemsWithStatus(meetingId: string) {
 const wibDate = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
 const wibTime = (d: Date) => d.toLocaleTimeString("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false });
 
-/** Everything the MoM editor needs (new MoM when `found` is null). */
-export async function meetingFormData(user: CurrentUser, found: Awaited<ReturnType<typeof loadMeeting>> | null, preset: { boardId?: string } = {}) {
+/** Options shared by the MoM editor and the template editor. */
+export async function meetingOptions(user: CurrentUser) {
   const db = getDb();
-  const [people, boards] = await Promise.all([
+  const [people, boards, departments, accounts] = await Promise.all([
     db.select({ id: schema.users.id, name: schema.users.name, role: schema.users.role }).from(schema.users).where(eq(schema.users.active, true)).orderBy(asc(schema.users.name)),
     boardsForMeetings(user),
+    db.select({ id: schema.departments.id, name: schema.departments.name }).from(schema.departments).orderBy(asc(schema.departments.name)),
+    db.select({ id: schema.customers.id, name: schema.customers.name }).from(schema.customers).where(customerScope(user)).orderBy(asc(schema.customers.name)).limit(500),
   ]);
+  return { people, boards, departments, accounts };
+}
+
+/** Templates this user may use: their own (Super Admin: all). */
+export async function usableTemplates(user: CurrentUser) {
+  const t = schema.meetingTemplates;
+  return getDb()
+    .select()
+    .from(t)
+    .where(user.role === "admin" ? undefined : eq(t.ownerId, user.id))
+    .orderBy(asc(t.name));
+}
+
+/** Everything the MoM editor needs (new MoM when `found` is null). */
+export async function meetingFormData(user: CurrentUser, found: Awaited<ReturnType<typeof loadMeeting>> | null, preset: { boardId?: string; templateId?: string; customerId?: string } = {}) {
+  const db = getDb();
+  const [opts, templates] = await Promise.all([meetingOptions(user), usableTemplates(user)]);
+  const base = { ...opts, templates: templates.map((t) => ({ id: t.id, name: t.name })) };
   if (!found) {
     const now = new Date();
-    const boardId = preset.boardId && boards.some((b) => b.id === preset.boardId) ? preset.boardId : "";
+    const tpl = preset.templateId ? templates.find((t) => t.id === preset.templateId) : undefined;
+    const boardId = (tpl?.boardId ?? preset.boardId) && opts.boards.some((b) => b.id === (tpl?.boardId ?? preset.boardId)) ? (tpl?.boardId ?? preset.boardId)! : "";
+    const customerId = (tpl?.customerId ?? preset.customerId) && opts.accounts.some((a) => a.id === (tpl?.customerId ?? preset.customerId)) ? (tpl?.customerId ?? preset.customerId)! : "";
     return {
-      people,
-      boards,
-      initial: { title: "", date: wibDate(now), time: wibTime(now).slice(0, 3) + "00", location: "", boardId, groupId: "", attendees: [user.id], externalAttendees: "", agenda: "", summary: "", decisions: "", status: "draft" as const, items: [] },
+      ...base,
+      initial: {
+        title: tpl?.title ?? "",
+        date: wibDate(now),
+        time: tpl?.time ?? wibTime(now).slice(0, 3) + "00",
+        location: tpl?.location ?? "",
+        boardId,
+        groupId: tpl?.groupId ?? "",
+        attendees: tpl ? [...new Set([user.id, ...tpl.attendeeIds])] : [user.id],
+        externalAttendees: "",
+        agenda: tpl?.agenda ?? "",
+        summary: "",
+        decisions: "",
+        status: "draft" as const,
+        category: tpl?.category ?? (customerId ? "client" : "internal"),
+        customerId,
+        visibility: tpl?.visibility ?? "attendees",
+        departmentId: tpl?.departmentId ?? user.departmentId ?? "",
+        templateId: tpl?.id ?? "",
+        items: [],
+      },
     };
   }
   const { meeting } = found;
   const [att, items] = await Promise.all([db.select({ userId: schema.meetingAttendees.userId }).from(schema.meetingAttendees).where(eq(schema.meetingAttendees.meetingId, meeting.id)), actionItemsWithStatus(meeting.id)]);
   return {
-    people,
-    boards,
+    ...base,
     initial: {
       id: meeting.id,
       title: meeting.title,
@@ -277,6 +331,11 @@ export async function meetingFormData(user: CurrentUser, found: Awaited<ReturnTy
       summary: meeting.summary ?? "",
       decisions: meeting.decisions ?? "",
       status: meeting.status,
+      category: meeting.category,
+      customerId: meeting.customerId ?? "",
+      visibility: meeting.visibility,
+      departmentId: meeting.departmentId ?? "",
+      templateId: meeting.templateId ?? "",
       items: items.map((r) => ({
         key: r.id,
         id: r.id,

@@ -19,6 +19,7 @@ import { canEditOwned, canSell, isManager } from "@/lib/permissions";
 import { allCampaignOptions, repOptions } from "@/lib/queries/options";
 import { docFormOptions } from "@/lib/queries/docs";
 import { customerScope } from "@/lib/customers";
+import { visibleMeetingsWhere } from "@/lib/meetings";
 import { fdate, fday, fphone, ftime, rp, rpk } from "@/lib/format";
 import { CUSTOMER_STATUS, FEE_STATUS, ORDER_STATUS, QUOTE_STATUS, STAGE, TASK_STATUS, type Tone } from "@/lib/labels";
 import { Pill } from "@/components/ui/pill";
@@ -82,6 +83,13 @@ export default async function AccountPage({ params }: PageProps<"/database/accou
   const qualification = await qualificationP;
   const editable = canEditOwned(user, account.ownerId);
   const sells = canSell(user) && editable;
+  const meetingWhere = await visibleMeetingsWhere(user);
+  const meetings = await db
+    .select({ id: schema.meetings.id, code: schema.meetings.code, title: schema.meetings.title, at: schema.meetings.meetingAt, status: schema.meetings.status })
+    .from(schema.meetings)
+    .where(and(eq(schema.meetings.customerId, id), meetingWhere))
+    .orderBy(desc(schema.meetings.meetingAt))
+    .limit(10);
 
   const [contacts, deals, orders, visits, tasks, reps, activities, quotes, campaigns, form] = await Promise.all([
     db.select().from(schema.contacts).where(eq(schema.contacts.customerId, id)),
@@ -292,6 +300,37 @@ export default async function AccountPage({ params }: PageProps<"/database/accou
                       <td>
                         <StatusPill map={ORDER_STATUS} value={o.status} />
                       </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Panel>
+          <Panel
+            title="Meetings"
+            description="Client MoMs for this account."
+            flush
+            actions={
+              <Link href={`/projects/meetings/new?account=${id}`} className="btn px-2 py-1 text-xs">
+                + MoM
+              </Link>
+            }
+          >
+            {meetings.length === 0 ? (
+              <Empty>No meeting notes yet.</Empty>
+            ) : (
+              <table className="tbl min-w-[520px]">
+                <tbody>
+                  {meetings.map((m) => (
+                    <tr key={m.id}>
+                      <td>
+                        <Link href={`/projects/meetings/${m.id}`} className="font-semibold text-accent hover:underline">
+                          {m.code}
+                        </Link>
+                      </td>
+                      <td>{m.title}</td>
+                      <td className="num">{fdate(m.at)}</td>
+                      <td>{m.status === "draft" ? <Pill tone="warn">Draft</Pill> : <Pill tone="ok">Published</Pill>}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -31,7 +31,7 @@ export default async function EditMeetingPage({ params }: PageProps<"/projects/m
         / Edit
       </p>
       <PageTitle title={`Edit ${found.meeting.code}`} description={found.meeting.status === "published" ? "New action items are created as soon as you save. Items already on a board are edited there." : "Still a draft — nothing has been sent yet."} />
-      <MeetingForm initial={data.initial} people={data.people} boards={data.boards} me={user.id} />
+      <MeetingForm initial={data.initial} people={data.people} boards={data.boards} me={user.id} departments={data.departments} accounts={data.accounts} templates={data.templates} />
     </div>
   );
 }

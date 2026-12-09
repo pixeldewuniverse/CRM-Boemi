@@ -1156,12 +1156,66 @@ export const meetings = pgTable(
     summary: text("summary"),
     decisions: text("decisions"),
     status: meetingStatusEnum("status").notNull().default("draft"),
+    /** internal | client | vendor | other */
+    category: text("category").notNull().default("internal"),
+    /** Client meetings: the account (the MoM shows on its page). */
+    customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    /** Who can read: attendees (default) | department (departmentId + its sub-departments) | everyone */
+    visibility: text("visibility").notNull().default("attendees"),
+    departmentId: uuid("department_id").references(() => departments.id, { onDelete: "set null" }),
+    /** Made from a template; occurrenceOn = the scheduled day of a recurring meeting. */
+    templateId: uuid("template_id").references((): AnyPgColumn => meetingTemplates.id, { onDelete: "set null" }),
+    occurrenceOn: date("occurrence_on"),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("meetings_at_idx").on(t.meetingAt), index("meetings_board_idx").on(t.boardId)],
+  (t) => [
+    index("meetings_at_idx").on(t.meetingAt),
+    index("meetings_board_idx").on(t.boardId),
+    index("meetings_customer_idx").on(t.customerId),
+    uniqueIndex("meetings_occurrence_uq").on(t.templateId, t.occurrenceOn),
+  ],
+);
+
+/**
+ * Reusable meeting set-up (title, attendees, agenda…). With a recurrence the
+ * daily "meeting-series" job opens a draft MoM on each meeting day.
+ */
+export const meetingTemplates = pgTable(
+  "meeting_templates",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    category: text("category").notNull().default("internal"),
+    customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    visibility: text("visibility").notNull().default("attendees"),
+    departmentId: uuid("department_id").references(() => departments.id, { onDelete: "set null" }),
+    boardId: uuid("board_id").references(() => boards.id, { onDelete: "set null" }),
+    groupId: uuid("group_id").references(() => boardGroups.id, { onDelete: "set null" }),
+    location: text("location"),
+    agenda: text("agenda"),
+    attendeeIds: uuid("attendee_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    /** null = template only · weekly | biweekly | monthly */
+    recurrence: text("recurrence"),
+    /** ISO weekday 1 = Monday … 7 = Sunday (weekly / biweekly). */
+    weekday: integer("weekday"),
+    /** Day of the month 1–28 (monthly). */
+    monthDay: integer("month_day"),
+    time: text("time").notNull().default("09:00"),
+    /** First meeting day; biweekly counts from here. */
+    startsOn: date("starts_on"),
+    active: boolean("active").notNull().default(true),
+    lastCreatedOn: date("last_created_on"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("meeting_templates_owner_idx").on(t.ownerId)],
 );
 
 export const meetingAttendees = pgTable(

@@ -17,6 +17,7 @@ JOBS=(
   "expire-quotations|5 0 * * *|Sent quotations past valid-until → expired (00:05)"
   "qualification-queue|*/5 * * * *|Lead/account scoring queue + AI retries (every 5 min)"
   "lead-sla|10 8-20 * * *|Leads past their contact SLA → owner, then manager (hourly 08:10–20:10)"
+  "meeting-series|0 6 * * *|Recurring meetings → draft MoM with agenda + open items (06:00)"
 )
 
 for row in "${JOBS[@]}"; do

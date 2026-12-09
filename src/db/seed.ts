@@ -154,6 +154,7 @@ async function main() {
         await ensureBatch9Demo(tx as unknown as Db);
         await ensureBatch10Demo(tx as unknown as Db);
         await ensureBatch11Demo(tx as unknown as Db);
+        await ensureBatch12Demo(tx as unknown as Db);
       });
       return console.log("Demo data already present — skipping seed (batch 1 demo data checked).");
     }
@@ -182,6 +183,7 @@ async function main() {
       await ensureBatch9Demo(tx as unknown as Db);
       await ensureBatch10Demo(tx as unknown as Db);
       await ensureBatch11Demo(tx as unknown as Db);
+      await ensureBatch12Demo(tx as unknown as Db);
     });
     console.log("Seeded demo data: 8 users, 14 products, 12 accounts, leads, deals, quotations, orders (+12-month history), visits, tasks, campaigns, events, content.");
   } finally {
@@ -1002,6 +1004,78 @@ async function ensureBatch11Demo(db: Db) {
     if (!approver || approver === t.assigneeId) continue;
     await request("task", t.id, `Complete: ${t.title}`, "/sales/tasks", t.assigneeId, approver, t.createdBy === approver ? "Task creator" : "Requester's direct manager");
   }
+}
+
+/* ── batch 12: MoM categories, readers, a client MoM and a recurring template ── */
+async function ensureBatch12Demo(db: Db) {
+  const [any] = await db.select({ id: schema.meetingTemplates.id }).from(schema.meetingTemplates).limit(1);
+  if (any) return;
+  const users = await db.select({ id: schema.users.id, email: schema.users.email }).from(schema.users);
+  const u = (e: string) => users.find((x) => x.email === `${e}@example.test`)?.id;
+  const manager = u("manager");
+  const sales = u("sales");
+  if (!manager || !sales) return;
+  const [salesDept] = await db.select({ id: schema.departments.id }).from(schema.departments).where(eq(schema.departments.code, "SALES")).limit(1);
+  const team = ["manager", "sales", "dewi", "putu"].map(u).filter((x): x is string => Boolean(x));
+
+  // The October sales review is readable by the whole Sales department.
+  if (salesDept) await db.update(schema.meetings).set({ visibility: "department", departmentId: salesDept.id }).where(eq(schema.meetings.title, "Monthly sales review — October"));
+  // The Alas Harum sync was with the client's GM.
+  const [project] = await db.select({ customerId: schema.boards.customerId }).from(schema.boards).where(and(eq(schema.boards.kind, "project"), sql`${schema.boards.name} like 'Alas Harum%'`)).limit(1);
+  if (project?.customerId) await db.update(schema.meetings).set({ category: "client", customerId: project.customerId }).where(eq(schema.meetings.title, "Weekly sync — Alas Harum amenities rollout"));
+
+  // A client MoM on one of Komang's accounts (shows on the account page).
+  const [acct] = await db.select({ id: schema.customers.id, name: schema.customers.name }).from(schema.customers).where(eq(schema.customers.ownerId, sales)).orderBy(asc(schema.customers.name)).limit(1);
+  if (acct) {
+    const year = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" }).slice(0, 4);
+    const rows = await db.execute<{ last_seq: number }>(sql`
+      insert into document_counters (doc_type, period, last_seq) values ('meeting', ${year}, 1)
+      on conflict (doc_type, period) do update set last_seq = document_counters.last_seq + 1 returning last_seq`);
+    const code = `MOM-${year}-${String(Number((rows as unknown as { last_seq: number }[])[0].last_seq)).padStart(3, "0")}`;
+    const [m] = await db
+      .insert(schema.meetings)
+      .values({
+        code,
+        title: `Quarterly review with ${acct.name}`,
+        meetingAt: T("2026-10-28", "14:00"),
+        location: "At the client",
+        category: "client",
+        customerId: acct.id,
+        summary: "Happy with the bath line; asked about seasonal scents for December and a refill schedule every 6 weeks.",
+        decisions: "Send the December scent samples\nPropose a 6-week refill schedule",
+        status: "published",
+        createdBy: sales,
+        publishedAt: T("2026-10-28", "16:00"),
+      })
+      .returning();
+    await db.insert(schema.meetingAttendees).values([sales, manager].map((userId) => ({ meetingId: m.id, userId })));
+  }
+
+  // Recurring: Weekly Sales Sync every Monday 09:00, readable by the Sales department.
+  await db.insert(schema.meetingTemplates).values({
+    name: "Weekly Sales Sync",
+    ownerId: manager,
+    title: "Weekly Sales Sync",
+    category: "internal",
+    visibility: salesDept ? "department" : "attendees",
+    departmentId: salesDept?.id ?? null,
+    location: "Head office / Google Meet",
+    agenda: "1. Pipeline changes since last week\n2. Hot leads and Contact Today\n3. Visits planned this week\n4. Blockers",
+    attendeeIds: team,
+    recurrence: "weekly",
+    weekday: 1,
+    time: "09:00",
+    startsOn: D("2026-11-02"),
+  });
+  await db.insert(schema.meetingTemplates).values({
+    name: "Content planning",
+    ownerId: u("marketing") ?? manager,
+    title: "Content planning",
+    category: "internal",
+    agenda: "Next month's theme, channels, who does what",
+    attendeeIds: [u("marketing"), u("designer")].filter((x): x is string => Boolean(x)),
+    time: "13:00",
+  });
 }
 
 /** Personas added after the first demo seed (safe to run on every deploy). */

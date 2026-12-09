@@ -8,6 +8,7 @@ import { Pill } from "@/components/ui/pill";
 import { getDb, schema } from "@/db";
 import { getCurrentUser } from "@/lib/auth";
 import { visibleMeetingsWhere } from "@/lib/meetings";
+import { MEETING_CATEGORIES, MEETING_CATEGORY_LABEL } from "@/lib/meeting-options";
 
 export const metadata: Metadata = { title: "Minutes of Meeting" };
 const HREF = "/projects/meetings";
@@ -20,6 +21,7 @@ export default async function MeetingsPage({ searchParams }: PageProps<"/project
   const show = sp.show === "mine" || sp.show === "drafts" ? sp.show : undefined;
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
   const boardId = typeof sp.board === "string" && /^[0-9a-f-]{36}$/i.test(sp.board) ? sp.board : undefined;
+  const cat = MEETING_CATEGORIES.find((c) => c === sp.cat);
   const db = getDb();
   const m = schema.meetings;
   const a = schema.meetingActionItems;
@@ -36,6 +38,7 @@ export default async function MeetingsPage({ searchParams }: PageProps<"/project
     q ? or(ilike(m.title, `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`), ilike(m.code, `%${q}%`)) : undefined,
     show === "mine" ? mine : undefined,
     show === "drafts" ? and(eq(m.status, "draft"), eq(m.createdBy, user.id)) : undefined,
+    cat ? eq(m.category, cat) : undefined,
   );
   const rows = await db
     .select({
@@ -44,6 +47,9 @@ export default async function MeetingsPage({ searchParams }: PageProps<"/project
       title: m.title,
       at: m.meetingAt,
       status: m.status,
+      category: m.category,
+      visibility: m.visibility,
+      recurring: sql<boolean>`${m.occurrenceOn} is not null`,
       board: schema.boards.name,
       boardCode: schema.boards.code,
       author: schema.users.name,
@@ -64,9 +70,14 @@ export default async function MeetingsPage({ searchParams }: PageProps<"/project
       <PageHeader
         href={HREF}
         actions={
-          <Link href={boardId ? `${HREF}/new?board=${boardId}` : `${HREF}/new`} className="btn btn-primary">
-            + New MoM
-          </Link>
+          <>
+            <Link href={`${HREF}/templates`} className="btn">
+              Templates
+            </Link>
+            <Link href={boardId ? `${HREF}/new?board=${boardId}` : `${HREF}/new`} className="btn btn-primary">
+              + New MoM
+            </Link>
+          </>
         }
       />
       <div className="flex flex-wrap items-center gap-3">
@@ -74,12 +85,19 @@ export default async function MeetingsPage({ searchParams }: PageProps<"/project
           pathname={HREF}
           param="show"
           value={show}
-          keep={{ q: q || undefined, board: boardId }}
+          keep={{ q: q || undefined, board: boardId, cat }}
           options={[
             { value: undefined, label: "All" },
             { value: "mine", label: "My meetings" },
             { value: "drafts", label: "My drafts" },
           ]}
+        />
+        <FilterChips
+          pathname={HREF}
+          param="cat"
+          value={cat}
+          keep={{ q: q || undefined, board: boardId, show }}
+          options={[{ value: undefined, label: "All types" }, ...MEETING_CATEGORIES.map((c) => ({ value: c, label: MEETING_CATEGORY_LABEL[c] }))]}
         />
         {boardId && (
           <Link href={HREF} className="text-[13px] text-accent hover:underline">
@@ -87,7 +105,7 @@ export default async function MeetingsPage({ searchParams }: PageProps<"/project
           </Link>
         )}
         <div className="ml-auto">
-          <SearchBox action={HREF} value={q} placeholder="Search title or MOM code" keep={{ show, board: boardId }} />
+          <SearchBox action={HREF} value={q} placeholder="Search title or MOM code" keep={{ show, board: boardId, cat }} />
         </div>
       </div>
       <Panel flush>
@@ -108,6 +126,9 @@ export default async function MeetingsPage({ searchParams }: PageProps<"/project
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <Pill tone={r.category === "client" ? "accent" : r.category === "vendor" ? "info" : "neutral"}>{MEETING_CATEGORY_LABEL[r.category as keyof typeof MEETING_CATEGORY_LABEL] ?? r.category}</Pill>
+                    {r.recurring && <Pill tone="info">↻ Recurring</Pill>}
+                    {r.visibility !== "attendees" && <Pill>{r.visibility === "everyone" ? "Everyone" : "Department"}</Pill>}
                     {r.status === "draft" ? <Pill tone="warn">Draft</Pill> : <Pill tone="ok">Published</Pill>}
                     {r.minePending > 0 && <Pill tone="accent">{r.minePending} for you</Pill>}
                   </div>

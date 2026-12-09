@@ -3,7 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
 import type { ReactNode } from "react";
-import { deleteMeeting } from "@/app/actions/meetings";
+import { deleteMeeting, templateFromMeeting } from "@/app/actions/meetings";
+import { TextField } from "@/components/forms/fields";
+import { MEETING_CATEGORY_LABEL } from "@/lib/meeting-options";
 import { PageTitle } from "@/components/page/page-title";
 import { FormDialog } from "@/components/forms/form-dialog";
 import { Empty, Panel } from "@/components/ui/panel";
@@ -35,6 +37,13 @@ export default async function MeetingPage({ params }: PageProps<"/projects/meeti
   if (!found) notFound();
   const { meeting, board, canEdit } = found;
   const db = getDb();
+  const [extra] = await db
+    .select({ account: schema.customers.name, department: schema.departments.name, template: schema.meetingTemplates.name })
+    .from(schema.meetings)
+    .leftJoin(schema.customers, eq(schema.customers.id, schema.meetings.customerId))
+    .leftJoin(schema.departments, eq(schema.departments.id, schema.meetings.departmentId))
+    .leftJoin(schema.meetingTemplates, eq(schema.meetingTemplates.id, schema.meetings.templateId))
+    .where(eq(schema.meetings.id, id));
   const [attendees, author, items, people] = await Promise.all([
     db.select({ id: schema.users.id, name: schema.users.name }).from(schema.meetingAttendees).innerJoin(schema.users, eq(schema.users.id, schema.meetingAttendees.userId)).where(eq(schema.meetingAttendees.meetingId, id)).orderBy(asc(schema.users.name)),
     meeting.createdBy ? db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, meeting.createdBy)) : Promise.resolve([]),
@@ -66,6 +75,10 @@ export default async function MeetingPage({ params }: PageProps<"/projects/meeti
             <Link href={`/print/meetings/${id}`} target="_blank" className="btn">
               Print / PDF
             </Link>
+            <FormDialog trigger="Save as template" triggerClassName="btn" title="Save as template" description="Keeps the title, category, readers, board, attendees and agenda. Add a schedule on the Templates page if it repeats." action={templateFromMeeting} submitLabel="Save template">
+              <input type="hidden" name="meetingId" value={id} />
+              <TextField name="name" label="Template name" required defaultValue={meeting.title.replace(/ — .*$/, "")} />
+            </FormDialog>
             {canDelete && (
               <FormDialog trigger="Delete" triggerClassName="btn text-bad" title={`Delete draft ${meeting.code}?`} description="The draft and its action items are removed. Nothing was sent yet." action={deleteMeeting} submitLabel="Delete" danger>
                 <input type="hidden" name="id" value={id} />
@@ -76,6 +89,16 @@ export default async function MeetingPage({ params }: PageProps<"/projects/meeti
       />
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
         {meeting.status === "draft" ? <Pill tone="warn">Draft — not sent yet</Pill> : <Pill tone="ok">Published</Pill>}
+        <Pill tone={meeting.category === "client" ? "accent" : meeting.category === "vendor" ? "info" : "neutral"}>{MEETING_CATEGORY_LABEL[meeting.category as keyof typeof MEETING_CATEGORY_LABEL] ?? meeting.category}</Pill>
+        {extra?.account && meeting.customerId && (
+          <Link href={`/database/accounts/${meeting.customerId}`} className="font-semibold text-accent hover:underline">
+            {extra.account} ↗
+          </Link>
+        )}
+        <span className="text-muted">
+          · Readable by {meeting.visibility === "everyone" ? "everyone at BOEMI" : meeting.visibility === "department" ? `the ${extra?.department ?? "selected"} department` : "attendees only"}
+        </span>
+        {extra?.template && <span className="text-muted">· ↻ from template “{extra.template}”</span>}
         {board ? (
           <Link href={`/projects/${board.id}`} className="font-semibold text-accent hover:underline">
             {board.code ? `${board.code} · ` : ""}

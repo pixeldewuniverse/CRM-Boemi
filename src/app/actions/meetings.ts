@@ -9,6 +9,8 @@ import { audit } from "@/lib/audit";
 import { verifyUser } from "@/lib/auth";
 import { boardsForMeetings, findMentions, loadMeeting, materializeActionItems, MEETING_PRIORITIES, nextMeetingCode } from "@/lib/meetings";
 import { fieldErrors, formObject, type FormState } from "@/lib/forms";
+import { customerScope } from "@/lib/customers";
+import { MEETING_CATEGORIES, MEETING_VISIBILITY, RECURRENCES } from "@/lib/meeting-options";
 import { notify } from "@/lib/notifications";
 
 const Item = z.object({
@@ -34,6 +36,11 @@ const Meeting = z.object({
   decisions: z.string().max(10000).optional(),
   items: z.array(Item).max(100),
   intent: z.enum(["draft", "publish", "save"]).default("save"),
+  category: z.enum(MEETING_CATEGORIES).default("internal"),
+  customerId: z.uuid().optional(),
+  visibility: z.enum(MEETING_VISIBILITY).default("attendees"),
+  departmentId: z.uuid().optional(),
+  templateId: z.uuid().optional(),
 });
 
 const link = (id: string) => `/projects/meetings/${id}`;
@@ -103,6 +110,18 @@ export async function saveMeeting(_prev: FormState, fd: FormData): Promise<FormS
   }
   if (v.intent === "publish" && !v.summary && !v.decisions) return { ok: false, error: "Please check the highlighted fields.", fieldErrors: { summary: "Write the summary or the decisions before publishing." } };
 
+  // Who can read / client account / template.
+  if (v.visibility === "department" && !v.departmentId) return { ok: false, error: "Please check the highlighted fields.", fieldErrors: { departmentId: "Pick the department that can read it." } };
+  if (v.departmentId && !(await db.select({ id: schema.departments.id }).from(schema.departments).where(eq(schema.departments.id, v.departmentId))).length) return { ok: false, error: "Unknown department." };
+  if (v.customerId && before?.meeting.customerId !== v.customerId) {
+    const [c] = await db.select({ id: schema.customers.id }).from(schema.customers).where(and(eq(schema.customers.id, v.customerId), customerScope(user)));
+    if (!c) return { ok: false, error: "Please check the highlighted fields.", fieldErrors: { customerId: "Choose one of your accounts." } };
+  }
+  if (v.templateId && before?.meeting.templateId !== v.templateId) {
+    const [t] = await db.select({ owner: schema.meetingTemplates.ownerId }).from(schema.meetingTemplates).where(eq(schema.meetingTemplates.id, v.templateId));
+    if (!t || (t.owner !== user.id && user.role !== "admin")) return { ok: false, error: "Template not found." };
+  }
+
   const people = await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(eq(schema.users.active, true));
   const okIds = new Set(people.map((p) => p.id));
   if (v.attendees.some((a) => !okIds.has(a)) || freshItems.some((i) => !okIds.has(i.picId))) return { ok: false, error: "Pick active users only." };
@@ -117,6 +136,11 @@ export async function saveMeeting(_prev: FormState, fd: FormData): Promise<FormS
     agenda: v.agenda ?? null,
     summary: v.summary ?? null,
     decisions: v.decisions ?? null,
+    category: v.category,
+    customerId: v.customerId ?? null,
+    visibility: v.visibility,
+    departmentId: v.visibility === "department" ? (v.departmentId ?? null) : null,
+    templateId: v.templateId ?? before?.meeting.templateId ?? null,
   };
 
   const result = await db.transaction(async (tx) => {
@@ -208,3 +232,120 @@ export async function deleteMeeting(_prev: FormState, fd: FormData): Promise<For
   redirect("/projects/meetings");
 }
 
+
+/* ───────────── Templates & recurring meetings ───────────── */
+
+const Template = z.object({
+  id: z.uuid().optional(),
+  name: z.string("Name the template.").min(3, "At least 3 characters.").max(120),
+  title: z.string("Enter the meeting title.").min(3, "At least 3 characters.").max(200),
+  category: z.enum(MEETING_CATEGORIES).default("internal"),
+  customerId: z.uuid().optional(),
+  visibility: z.enum(MEETING_VISIBILITY).default("attendees"),
+  departmentId: z.uuid().optional(),
+  boardId: z.uuid().optional(),
+  groupId: z.uuid().optional(),
+  location: z.string().max(300).optional(),
+  agenda: z.string().max(5000).optional(),
+  attendees: z.array(z.uuid()).max(100),
+  recurrence: z.enum(RECURRENCES).optional(),
+  weekday: z.coerce.number().int().min(1).max(7).optional(),
+  monthDay: z.coerce.number().int().min(1, "Day 1–28.").max(28, "Day 1–28 (so every month has it).").optional(),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM."),
+  startsOn: z.iso.date().optional(),
+  active: z.literal("on").optional(),
+});
+
+async function ownTemplate(userId: string, role: string, id: string) {
+  const [t] = await getDb().select().from(schema.meetingTemplates).where(eq(schema.meetingTemplates.id, id));
+  return t && (t.ownerId === userId || role === "admin") ? t : null;
+}
+
+/** Create / edit a template (owner or Super Admin). A schedule makes the daily job open draft MoMs. */
+export async function saveTemplate(_prev: FormState, fd: FormData): Promise<FormState> {
+  const user = await verifyUser();
+  const p = Template.safeParse({ ...formObject(fd), attendees: fd.getAll("attendees").map(String) });
+  if (!p.success) return fieldErrors(p.error);
+  const v = p.data;
+  const db = getDb();
+  const before = v.id ? await ownTemplate(user.id, user.role, v.id) : null;
+  if (v.id && !before) return { ok: false, error: "Only the template's owner can change it." };
+  const fe: Record<string, string> = {};
+  if (v.visibility === "department" && !v.departmentId) fe.departmentId = "Pick the department that can read it.";
+  if ((v.recurrence === "weekly" || v.recurrence === "biweekly") && !v.weekday) fe.weekday = "Pick the day.";
+  if (v.recurrence === "monthly" && !v.monthDay) fe.monthDay = "Day 1–28.";
+  if (v.boardId) {
+    const b = (await boardsForMeetings(user)).find((x) => x.id === v.boardId);
+    if (!b && before?.boardId !== v.boardId) fe.boardId = "You can only use boards you can edit.";
+  }
+  if (v.customerId && before?.customerId !== v.customerId) {
+    const [c] = await db.select({ id: schema.customers.id }).from(schema.customers).where(and(eq(schema.customers.id, v.customerId), customerScope(user)));
+    if (!c) fe.customerId = "Choose one of your accounts.";
+  }
+  if (Object.keys(fe).length) return { ok: false, error: "Please check the highlighted fields.", fieldErrors: fe };
+  const values = {
+    name: v.name,
+    title: v.title,
+    category: v.category,
+    customerId: v.customerId ?? null,
+    visibility: v.visibility,
+    departmentId: v.visibility === "department" ? (v.departmentId ?? null) : null,
+    boardId: v.boardId ?? null,
+    groupId: v.boardId ? (v.groupId ?? null) : null,
+    location: v.location ?? null,
+    agenda: v.agenda ?? null,
+    attendeeIds: [...new Set(v.attendees)],
+    recurrence: v.recurrence ?? null,
+    weekday: v.recurrence === "weekly" || v.recurrence === "biweekly" ? (v.weekday ?? null) : null,
+    monthDay: v.recurrence === "monthly" ? (v.monthDay ?? null) : null,
+    time: v.time,
+    startsOn: v.recurrence ? (v.startsOn ?? new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" })) : null,
+    active: v.id ? v.active === "on" : true,
+  };
+  if (before) await db.update(schema.meetingTemplates).set(values).where(eq(schema.meetingTemplates.id, before.id));
+  else await db.insert(schema.meetingTemplates).values({ ...values, ownerId: user.id });
+  await audit({ actorId: user.id, action: before ? "update" : "create", entity: "meeting_template", entityId: v.name, changes: { recurrence: values.recurrence, active: values.active } });
+  refresh();
+  return { ok: true, message: before ? "Template saved." : "Template created." };
+}
+
+export async function deleteTemplate(_prev: FormState, fd: FormData): Promise<FormState> {
+  const user = await verifyUser();
+  const id = z.uuid().safeParse(fd.get("id"));
+  if (!id.success) return { ok: false, error: "Invalid request." };
+  const t = await ownTemplate(user.id, user.role, id.data);
+  if (!t) return { ok: false, error: "Only the template's owner can delete it." };
+  await getDb().delete(schema.meetingTemplates).where(eq(schema.meetingTemplates.id, t.id));
+  await audit({ actorId: user.id, action: "delete", entity: "meeting_template", entityId: t.name });
+  refresh();
+  return { ok: true, message: "Template deleted. MoMs made from it stay." };
+}
+
+/** "Save as template" from a MoM: its title, category, readers, board, attendees and agenda. */
+export async function templateFromMeeting(_prev: FormState, fd: FormData): Promise<FormState> {
+  const user = await verifyUser();
+  const p = z.object({ meetingId: z.uuid(), name: z.string("Name the template.").min(3, "At least 3 characters.").max(120) }).safeParse(formObject(fd));
+  if (!p.success) return fieldErrors(p.error);
+  const found = await loadMeeting(user, p.data.meetingId);
+  if (!found) return { ok: false, error: "Meeting not found." };
+  const m = found.meeting;
+  const att = await getDb().select({ id: schema.meetingAttendees.userId }).from(schema.meetingAttendees).where(eq(schema.meetingAttendees.meetingId, m.id));
+  await getDb().insert(schema.meetingTemplates).values({
+    name: p.data.name,
+    ownerId: user.id,
+    title: m.title,
+    category: m.category,
+    customerId: m.customerId,
+    visibility: m.visibility,
+    departmentId: m.departmentId,
+    boardId: found.canEdit ? m.boardId : null,
+    groupId: found.canEdit ? m.groupId : null,
+    location: m.location,
+    agenda: m.agenda,
+    attendeeIds: att.map((a) => a.id),
+    time: m.meetingAt.toLocaleTimeString("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false }),
+  });
+  await audit({ actorId: user.id, action: "create", entity: "meeting_template", entityId: p.data.name, changes: { from: m.code } });
+  refresh();
+  return { ok: true, message: "Template saved — find it under Templates, add a schedule there if it repeats." };
+}

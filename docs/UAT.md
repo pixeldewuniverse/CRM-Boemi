@@ -118,6 +118,18 @@ Umum untuk semua skenario:
 | MOM-09 | Sebagai Wulan (Marketing): MoM tanpa board; PIC hanya bisa dipilih dari peserta; publish. | Task muncul di Tasks & Follow-up milik PIC. | |
 | MOM-10 | Sebagai Rina (Finance): buka link MoM project. | *Not found* (bukan peserta, tidak punya akses board). | |
 
+### MoM: kategori, pembaca, template & meeting berulang
+
+| ID | Langkah | Hasil yang diharapkan | Hasil |
+| --- | --- | --- | --- |
+| MOM-11 | Daftar MoM → filter **Client**. | Hanya MoM client (Quarterly review, Alas Harum). | |
+| MOM-12 | Login Made (Staff, Sales, bukan peserta) → daftar MoM. Login Wulan (Marketing). | Made melihat *Monthly sales review — October* (dibaca departemen Sales); Wulan tidak. | |
+| MOM-13 | Wulan: MoM baru, *Who can read* = A department lalu kosongkan departemen → simpan; ganti ke *Everyone at BOEMI* → publish. Login Rina (Finance). | Tanpa departemen ditolak. Rina melihat MoM "everyone", tapi tidak MoM yang hanya untuk peserta. | |
+| MOM-14 | Komang: halaman akun → panel **Meetings** → **+ MoM**. | Panel menampilkan MoM client akun itu; form baru terisi kategori Client + akun. | |
+| MOM-15 | Ayu: **Templates**. | *Weekly Sales Sync* dengan "Every Monday · 09:00 WIB" dan 3 tanggal berikutnya; template orang lain tidak tampil. **Use now** mengisi judul, peserta, pembaca. | |
+| MOM-16 | **+ Template** dengan jadwal mingguan di hari ini; buat MoM dari template tertanggal kemarin dengan satu action item, publish. Teknis: jalankan `GET /api/cron/meeting-series` (Bearer CRON_SECRET) dua kali. | Draft MoM hari ini terbuat sekali; agenda memuat "Open action items from MOM-…"; peserta dapat notifikasi *Meeting today*. | |
+| MOM-17 | Di MoM mana pun → **Save as template**. Coba edit/hapus template orang lain. | Template masuk daftar milik sendiri; edit/hapus template orang lain ditolak. | |
+
 ### Approval task (PM, Sri, Komang, Ayu, Dewi)
 
 | ID | Langkah | Hasil yang diharapkan | Hasil |
