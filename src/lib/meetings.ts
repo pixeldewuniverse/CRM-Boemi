@@ -27,7 +27,7 @@ const m = schema.meetings;
 export const MEETING_PRIORITIES = ["critical", "high", "medium", "low"] as const;
 
 /** Departments whose "department" MoMs this user reads: own, its parent, and any they head (+ sub-departments). */
-async function readableDepartments(user: CurrentUser) {
+export async function readableDepartments(user: CurrentUser) {
   const ids = new Set<string>(await headedDepartments(user));
   if (user.departmentId) {
     ids.add(user.departmentId);
@@ -225,6 +225,8 @@ export async function actionItemsWithStatus(meetingId: string) {
       itemBoard: schema.boardItems.boardId,
       itemDone: schema.boardItems.completedAt,
       taskStatus: schema.tasks.status,
+      taskAssignee: schema.tasks.assigneeId,
+      itemApproval: schema.boardItems.approvalState,
     })
     .from(schema.meetingActionItems)
     .leftJoin(schema.users, eq(schema.users.id, schema.meetingActionItems.picId))
@@ -238,19 +240,25 @@ export async function actionItemsWithStatus(meetingId: string) {
     : [];
   return rows.map((r) => {
     let status: { label: string; done: boolean; tone: "neutral" | "info" | "warn" | "bad" | "ok" } = { label: "Not created yet", done: false, tone: "neutral" };
+    /** Kanban column on the MoM page. */
+    let bucket: "todo" | "doing" | "done" = "todo";
+    let labels: { key: string; label: string; category?: string }[] = [];
     if (r.boardItemId && r.itemBoard) {
-      const l = labelsOf(statusCols.find((c) => c.boardId === r.itemBoard)?.settings).find((x) => x.key === r.itemStatus);
+      labels = labelsOf(statusCols.find((c) => c.boardId === r.itemBoard)?.settings).map((l) => ({ key: l.key, label: l.label, category: l.category }));
+      const l = labels.find((x) => x.key === r.itemStatus);
       const cat = l?.category ?? "not_started";
       status = { label: l?.label ?? "No status", done: cat === "done", tone: cat === "done" ? "ok" : cat === "stuck" ? "bad" : cat === "working" ? "info" : "neutral" };
+      bucket = cat === "done" ? "done" : cat === "not_started" ? "todo" : "doing";
     } else if (r.taskId && r.taskStatus) {
       const map = { open: ["Open", "neutral"], in_progress: ["In progress", "info"], waiting_approval: ["Waiting approval", "warn"], done: ["Done", "ok"], cancelled: ["Cancelled", "neutral"] } as const;
       const [label, tone] = map[r.taskStatus];
       status = { label, done: r.taskStatus === "done", tone };
+      bucket = r.taskStatus === "done" ? "done" : r.taskStatus === "open" ? "todo" : "doing";
     } else if (r.boardItemId === null && r.taskId === null) {
       status = { label: "Not created yet", done: false, tone: "neutral" };
     }
     const link = r.boardItemId && r.itemBoard ? `/projects/${r.itemBoard}?view=table&item=${r.boardItemId}` : r.taskId ? "/sales/tasks" : null;
-    return { ...r, status, link };
+    return { ...r, status, link, bucket, labels };
   });
 }
 

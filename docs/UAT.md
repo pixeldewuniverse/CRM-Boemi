@@ -130,6 +130,15 @@ Umum untuk semua skenario:
 | MOM-16 | **+ Template** dengan jadwal mingguan di hari ini; buat MoM dari template tertanggal kemarin dengan satu action item, publish. Teknis: jalankan `GET /api/cron/meeting-series` (Bearer CRON_SECRET) dua kali. | Draft MoM hari ini terbuat sekali; agenda memuat "Open action items from MOM-…"; peserta dapat notifikasi *Meeting today*. | |
 | MOM-17 | Di MoM mana pun → **Save as template**. Coba edit/hapus template orang lain. | Template masuk daftar milik sendiri; edit/hapus template orang lain ditolak. | |
 
+### MoM: tampilan List / Calendar / Kanban
+
+| ID | Langkah | Hasil yang diharapkan | Hasil |
+| --- | --- | --- | --- |
+| MOM-18 | Daftar MoM (tab **List**). | Panel *General — no project* lalu satu panel per project (PRJ-… · nama) dengan progress dan **Open board** / **+ MoM**. | |
+| MOM-19 | Tab **Calendar**; pindah bulan; pilih filter *Client*. | MoM di tanggalnya (hijau/kuning), *Weekly Sales Sync* sebagai "↻ planned" tiap Senin mendatang; filter tetap di tampilan kalender. HP: agenda per hari. | |
+| MOM-20 | Dewi: buka *Monthly sales review* → ubah status task miliknya di **Table**; tab **Kanban** → drag ke **Done**. | Status tersimpan; drag ke Done → "Sent for approval" (task dari Ayu). Task orang lain tidak bisa diubah. | |
+| MOM-21 | PM: MoM Alas Harum → ubah item miliknya ke Done dari tabel. | Langsung Done (owner board); progress "1 of 3 done". | |
+
 ### Approval task (PM, Sri, Komang, Ayu, Dewi)
 
 | ID | Langkah | Hasil yang diharapkan | Hasil |

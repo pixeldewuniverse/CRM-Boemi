@@ -13,12 +13,13 @@ import { Pill } from "@/components/ui/pill";
 import { getDb, schema } from "@/db";
 import { getCurrentUser } from "@/lib/auth";
 import { actionItemsWithStatus, loadMeeting } from "@/lib/meetings";
+import { loadItem } from "@/lib/boards/access";
+import { mayManage } from "@/lib/scope";
+import { ActionItems } from "@/components/meetings/action-items";
 
 export const metadata: Metadata = { title: "Minutes of Meeting" };
 
 const when = (d: Date) => d.toLocaleString("en-GB", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
-const day = (d: string | null) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }) : "—");
-const PRIORITY: Record<string, string> = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 
 /** Text with @mentions of known people highlighted. */
 function Mentioned({ text, names }: { text: string; names: string[] }) {
@@ -51,7 +52,18 @@ export default async function MeetingPage({ params }: PageProps<"/projects/meeti
     db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.active, true)),
   ]);
   const names = [...people.map((p) => p.name), ...people.map((p) => p.name.split(/\s+/)[0])];
-  const done = items.filter((i) => i.status.done).length;
+  // Who may change each item's status here: the same rule as on its board / task list.
+  const rows = await Promise.all(
+    items.map(async (r) => {
+      let canChange = false;
+      if (r.boardItemId) {
+        const l = await loadItem(user, r.boardItemId);
+        canChange = Boolean(l?.editable && !l.board.archivedAt);
+      } else if (r.taskId && r.taskAssignee) canChange = await mayManage(user, r.taskAssignee);
+      return { ...r, canChange };
+    }),
+  );
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
   const canDelete = meeting.status === "draft" && (user.role === "admin" || meeting.createdBy === user.id);
 
   return (
@@ -138,42 +150,8 @@ export default async function MeetingPage({ params }: PageProps<"/projects/meeti
               <Empty>No decisions recorded.</Empty>
             )}
           </Panel>
-          <Panel title="Action items" description={items.length ? `${done} of ${items.length} done` : undefined} flush>
-            {!items.length ? (
-              <Empty>No action items.</Empty>
-            ) : (
-              <table className="w-full min-w-[640px] text-[13px]">
-                <thead>
-                  <tr className="border-b border-line text-left text-xs text-muted">
-                    <th className="px-4 py-2 font-semibold">Task</th>
-                    <th className="px-2 py-2 font-semibold">PIC</th>
-                    <th className="px-2 py-2 font-semibold">Due</th>
-                    <th className="px-2 py-2 font-semibold">Priority</th>
-                    <th className="px-4 py-2 font-semibold">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {items.map((r) => (
-                    <tr key={r.id} className={r.picId === user.id ? "bg-accent-soft/40" : ""}>
-                      <td className="px-4 py-2 font-semibold">{r.description}</td>
-                      <td className="px-2 py-2">{r.pic}</td>
-                      <td className="px-2 py-2 tabular-nums">{day(r.dueOn)}</td>
-                      <td className="px-2 py-2">{r.priority ? PRIORITY[r.priority] : "—"}</td>
-                      <td className="px-4 py-2">
-                        <span className="flex items-center gap-2">
-                          <Pill tone={r.status.tone}>{r.status.label}</Pill>
-                          {r.link && (
-                            <Link href={r.link} className="text-xs font-semibold text-accent hover:underline">
-                              {r.boardItemId ? "Open item" : "Open tasks"} ↗
-                            </Link>
-                          )}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+          <Panel title="Action items" flush>
+            <ActionItems items={rows} userId={user.id} today={today} />
           </Panel>
         </div>
         <div className="flex min-w-0 flex-col gap-5">
