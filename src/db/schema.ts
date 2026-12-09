@@ -1092,6 +1092,73 @@ export const boardViews = pgTable(
   (t) => [index("board_views_board_idx").on(t.boardId, t.position)],
 );
 
+/* ─────────────────────── Minutes of Meeting ─────────────────────── */
+
+export const meetingStatusEnum = pgEnum("meeting_status", ["draft", "published"]);
+
+/**
+ * Minutes of Meeting. Linked to a board (project) or general. Publishing turns
+ * each action item into a board item (Kanban) or a task for its PIC.
+ */
+export const meetings = pgTable(
+  "meetings",
+  {
+    id: id(),
+    code: text("code").unique(), // MOM-2026-001, given on first save
+    title: text("title").notNull(),
+    meetingAt: timestamp("meeting_at", { withTimezone: true }).notNull(),
+    location: text("location"),
+    boardId: uuid("board_id").references(() => boards.id, { onDelete: "set null" }),
+    /** Board group new action items go into (null = the board's first group). */
+    groupId: uuid("group_id").references(() => boardGroups.id, { onDelete: "set null" }),
+    externalAttendees: text("external_attendees"),
+    agenda: text("agenda"),
+    summary: text("summary"),
+    decisions: text("decisions"),
+    status: meetingStatusEnum("status").notNull().default("draft"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("meetings_at_idx").on(t.meetingAt), index("meetings_board_idx").on(t.boardId)],
+);
+
+export const meetingAttendees = pgTable(
+  "meeting_attendees",
+  {
+    meetingId: uuid("meeting_id")
+      .notNull()
+      .references(() => meetings.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.meetingId, t.userId] }), index("meeting_attendees_user_idx").on(t.userId)],
+);
+
+/** One task agreed in the meeting; becomes a board item or a task when the MoM is published. */
+export const meetingActionItems = pgTable(
+  "meeting_action_items",
+  {
+    id: id(),
+    meetingId: uuid("meeting_id")
+      .notNull()
+      .references(() => meetings.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    description: text("description").notNull(),
+    picId: uuid("pic_id")
+      .notNull()
+      .references(() => users.id),
+    dueOn: date("due_on"),
+    priority: text("priority"), // critical | high | medium | low
+    boardItemId: uuid("board_item_id").references(() => boardItems.id, { onDelete: "set null" }),
+    taskId: uuid("task_id").references(() => tasks.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("meeting_action_items_meeting_idx").on(t.meetingId, t.position), index("meeting_action_items_pic_idx").on(t.picId)],
+);
+
 /** Each user's own default tab per board ("Set as my default"). */
 export const boardViewPrefs = pgTable(
   "board_view_prefs",

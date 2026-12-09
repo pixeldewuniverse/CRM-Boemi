@@ -16,7 +16,7 @@
  */
 import "dotenv/config";
 import bcrypt from "bcryptjs";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { DEFAULT_COLUMNS, DEFAULT_STATUS_LABELS } from "../lib/boards/columns";
@@ -152,6 +152,7 @@ async function main() {
         await ensureBatch7Demo(tx as unknown as Db);
         await ensureBatch8Demo(tx as unknown as Db);
         await ensureBatch9Demo(tx as unknown as Db);
+        await ensureBatch10Demo(tx as unknown as Db);
       });
       return console.log("Demo data already present — skipping seed (batch 1 demo data checked).");
     }
@@ -178,6 +179,7 @@ async function main() {
       await ensureBatch7Demo(tx as unknown as Db);
       await ensureBatch8Demo(tx as unknown as Db);
       await ensureBatch9Demo(tx as unknown as Db);
+      await ensureBatch10Demo(tx as unknown as Db);
     });
     console.log("Seeded demo data: 8 users, 14 products, 12 accounts, leads, deals, quotations, orders (+12-month history), visits, tasks, campaigns, events, content.");
   } finally {
@@ -844,6 +846,118 @@ async function ensureBatch9Demo(db: Db) {
   const [pm] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, "pm@example.test"));
   const [project] = await db.select({ id: schema.boards.id }).from(schema.boards).where(and(eq(schema.boards.kind, "project"), sql`${schema.boards.name} like 'Alas Harum%'`)).limit(1);
   if (pm && project) await db.insert(schema.boardViewPrefs).values({ userId: pm.id, boardId: project.id, view: "timeline" });
+}
+
+/* ── batch 10: Minutes of Meeting (one project MoM with board items, one general with tasks, one draft) ── */
+async function ensureBatch10Demo(db: Db) {
+  const [any] = await db.select({ id: schema.meetings.id }).from(schema.meetings).limit(1);
+  if (any) return;
+  const users = await db.select({ id: schema.users.id, email: schema.users.email }).from(schema.users);
+  const u = (e: string) => users.find((x) => x.email === `${e}@example.test`)?.id;
+  const [pm, sales, dewi, putu, manager, designer, marketing] = ["pm", "sales", "dewi", "putu", "manager", "designer", "marketing"].map(u);
+  if (!pm || !sales || !manager || !designer || !marketing) return;
+  const [project] = await db.select().from(schema.boards).where(and(eq(schema.boards.kind, "project"), sql`${schema.boards.name} like 'Alas Harum%'`)).limit(1);
+  const year = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" }).slice(0, 4);
+  let seq = 0;
+  const code = async () => {
+    const rows = await db.execute<{ last_seq: number }>(sql`
+      insert into document_counters (doc_type, period, last_seq) values ('meeting', ${year}, 1)
+      on conflict (doc_type, period) do update set last_seq = document_counters.last_seq + 1 returning last_seq`);
+    seq = Number((rows as unknown as { last_seq: number }[])[0].last_seq);
+    return `MOM-${year}-${String(seq).padStart(3, "0")}`;
+  };
+
+  // 1) Project MoM, published: action items are items on the Alas Harum board.
+  if (project) {
+    const c = await code();
+    const [m1] = await db
+      .insert(schema.meetings)
+      .values({
+        code: c,
+        title: "Weekly sync — Alas Harum amenities rollout",
+        meetingAt: T("2026-10-30", "10:00"),
+        location: "Meeting room Ubud / Google Meet",
+        boardId: project.id,
+        externalAttendees: "Pak Wayan — GM, Alas Harum Resort Ubud",
+        agenda: "1. Sample feedback from the GM\n2. Label artwork\n3. Delivery plan for 120 rooms",
+        summary:
+          "The GM liked the Senja bath line; housekeeping asked for a 30 ml size for the lobby toilets. @Sri Wahyuni will revise the label with the resort logo next to ours. @Komang confirms the final room count before we order bottles. Delivery in two drops so storage at the resort stays small.",
+        decisions: "Go with Senja (bath) and Rimba (lobby)\nTwo deliveries: 60 rooms each\nCo-branded label approved in principle",
+        status: "published",
+        createdBy: pm,
+        publishedAt: T("2026-10-30", "11:30"),
+      })
+      .returning();
+    await db.insert(schema.meetingAttendees).values([pm, sales, manager, designer].map((userId) => ({ meetingId: m1.id, userId })));
+    const [group] = await db.select({ id: schema.boardGroups.id }).from(schema.boardGroups).where(eq(schema.boardGroups.boardId, project.id)).orderBy(asc(schema.boardGroups.position)).limit(1);
+    const [last] = await db.select({ p: schema.boardItems.position }).from(schema.boardItems).where(eq(schema.boardItems.groupId, group.id)).orderBy(desc(schema.boardItems.position)).limit(1);
+    let pos = (last?.p ?? 0) + 1000;
+    const acts: [string, string, string, string][] = [
+      ["Revise label artwork with the resort logo (v2)", designer, "2026-11-04", "high"],
+      ["Confirm the final room count with the GM", sales, "2026-11-03", "critical"],
+      ["Book delivery for drop 1 (60 rooms)", pm, "2026-11-10", "medium"],
+    ];
+    for (const [i, [description, picId, due, priority]] of acts.entries()) {
+      const [item] = await db
+        .insert(schema.boardItems)
+        .values({ boardId: project.id, groupId: group.id, name: description, position: (pos += 1000), statusKey: i === 1 ? "working" : "todo", priority, startOn: D("2026-10-31"), dueOn: D(due), createdBy: pm, values: { meeting: { id: m1.id, code: c } } })
+        .returning({ id: schema.boardItems.id });
+      await db.insert(schema.boardItemAssignees).values({ itemId: item.id, userId: picId }).onConflictDoNothing();
+      await db.insert(schema.boardItemActivity).values({ itemId: item.id, actorId: pm, field: "created", to: `${description} (From ${c} — ${m1.title})` });
+      await db.insert(schema.meetingActionItems).values({ meetingId: m1.id, position: i, description, picId, dueOn: D(due), priority, boardItemId: item.id });
+    }
+  }
+
+  // 2) General MoM, published: action items are tasks.
+  {
+    const c = await code();
+    const [m2] = await db
+      .insert(schema.meetings)
+      .values({
+        code: c,
+        title: "Monthly sales review — October",
+        meetingAt: T("2026-10-31", "15:00"),
+        location: "Head office",
+        summary: "October closed at 92% of target. Spa segment grew fastest; hotels are slower because of budget cycles. @Dewi and @Putu follow up the two stalled hotel deals before mid-November.",
+        decisions: "Focus November on spa and villa accounts\nSample kits for every new hotel lead",
+        status: "published",
+        createdBy: manager,
+        publishedAt: T("2026-10-31", "16:10"),
+      })
+      .returning();
+    await db.insert(schema.meetingAttendees).values([manager, sales, dewi, putu].filter((x): x is string => Boolean(x)).map((userId) => ({ meetingId: m2.id, userId })));
+    const acts: [string, string | undefined, string][] = [
+      ["Follow up the stalled Seminyak hotel deal", dewi, "2026-11-06"],
+      ["Send sample kits to the three new villa leads", putu, "2026-11-05"],
+    ];
+    for (const [i, [description, picId, due]] of acts.entries()) {
+      if (!picId) continue;
+      const [task] = await db
+        .insert(schema.tasks)
+        .values({ title: description, description: `From ${c} — ${m2.title}`, assigneeId: picId, createdBy: manager, type: "meeting", dueAt: T(due, "17:00") })
+        .returning({ id: schema.tasks.id });
+      await db.insert(schema.meetingActionItems).values({ meetingId: m2.id, position: i, description, picId, dueOn: D(due), taskId: task.id });
+    }
+  }
+
+  // 3) Draft: nothing sent yet.
+  {
+    const c = await code();
+    const [m3] = await db
+      .insert(schema.meetings)
+      .values({
+        code: c,
+        title: "Content planning — January campaign",
+        meetingAt: T("2026-11-02", "13:00"),
+        agenda: "Theme for January, channels, who does what",
+        summary: "Theme idea: \"New year, slower mornings\". @Sri to sketch two moodboards.",
+        status: "draft",
+        createdBy: marketing,
+      })
+      .returning();
+    await db.insert(schema.meetingAttendees).values([marketing, designer].map((userId) => ({ meetingId: m3.id, userId })));
+    await db.insert(schema.meetingActionItems).values({ meetingId: m3.id, position: 0, description: "Two moodboards for the January theme", picId: designer, dueOn: D("2026-11-06"), priority: "medium" });
+  }
 }
 
 /** Personas added after the first demo seed (safe to run on every deploy). */

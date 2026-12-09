@@ -99,6 +99,13 @@
       "when": 1794715973561,
       "tag": "0013_board_default_view",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796810605371,
+      "tag": "0014_minutes_of_meeting",
+      "breakpoints": true
     }
   ]
 }

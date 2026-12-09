@@ -35,6 +35,7 @@ import type { BoardAccessProps, Column, GroupData, GroupSummary, ItemRow, Opt, P
 export type BoardView = "table" | "kanban" | "timeline" | "calendar" | "workload" | "dashboard";
 
 export type BoardTableProps = {
+  initialItem?: string | null;
   boardId: string;
   columns: Column[];
   groups: GroupData[];
@@ -143,7 +144,8 @@ export function BoardTable(props: BoardTableProps) {
   const [cols, setCols] = useState(props.columns);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
-  const [openId, setOpenId] = useState<string | null>(null);
+  // ?item=<id> (links from notifications / MoM) opens that item's panel.
+  const [openId, setOpenId] = useState<string | null>(props.initialItem ?? null);
   const [labelCol, setLabelCol] = useState<Column | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [loading, setLoading] = useState<string | null>(null);

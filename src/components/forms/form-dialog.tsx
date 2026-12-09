@@ -3,7 +3,7 @@
 import { createContext, startTransition, use, useActionState, useRef, useState, type ReactNode } from "react";
 import { initialFormState, type FormState } from "@/lib/forms";
 
-const FormCtx = createContext<FormState>(initialFormState);
+export const FormCtx = createContext<FormState>(initialFormState);
 export const useFormErrors = () => use(FormCtx);
 
 type Action = (prev: FormState, fd: FormData) => Promise<FormState>;

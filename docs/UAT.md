@@ -103,6 +103,21 @@ Umum untuk semua skenario:
 | PM-10 | Di HP (≤ 375 px) buka project yang sama. | Terbuka di Main Table (Timeline terlalu lebar), tetap bisa pindah ke Timeline manual. | |
 | PM-11 | **Edit details → Opens on: Dashboard**; minta Made (Staff) membuka project. | Made melihat Dashboard; perubahan tercatat di audit. | |
 
+### Minutes of Meeting (PM)
+
+| ID | Langkah | Hasil yang diharapkan | Hasil |
+| --- | --- | --- | --- |
+| MOM-01 | **Projects → Minutes of Meeting** → buka *Weekly sync — Alas Harum*. | Ringkasan dengan @mention ditandai, keputusan, 3 action item dengan status live dan tombol **Open item**. | |
+| MOM-02 | **Open item** pada salah satu action item. | Board Alas Harum terbuka di Main Table dengan panel item itu. | |
+| MOM-03 | **+ New MoM** → pilih board Alas Harum, centang Sri & Komang, tambah action item untuk Sri (deadline, prioritas). Klik **Publish** tanpa ringkasan. | Ditolak "Write the summary or the decisions before publishing." | |
+| MOM-04 | Isi ringkasan dengan `@Sri Wahyuni` → **Save draft** → **Edit & publish** → **Publish & create tasks**. | Draft dapat nomor MOM; saat publish "1 action item created"; item muncul di Kanban project dengan Sri sebagai People. | |
+| MOM-05 | Edit MoM yang sudah publish: tambah action item kedua → **Save changes**. | Item baru langsung dibuat; action item pertama terkunci (read-only). | |
+| MOM-06 | Pilih PIC di luar anggota/departemen board. | Orang itu tidak ada di daftar PIC; dipaksa lewat server → ditolak. | |
+| MOM-07 | **Print / PDF**. | A4 dengan kop BOEMI, peserta, ringkasan, keputusan, tabel action item. | |
+| MOM-08 | Sebagai Sri: cek notifikasi; tandai item Done di board; buka MoM. | Notifikasi action item, mention dan MoM published; status di MoM jadi **Done**; Sri tidak bisa mengedit MoM. | |
+| MOM-09 | Sebagai Wulan (Marketing): MoM tanpa board; PIC hanya bisa dipilih dari peserta; publish. | Task muncul di Tasks & Follow-up milik PIC. | |
+| MOM-10 | Sebagai Rina (Finance): buka link MoM project. | *Not found* (bukan peserta, tidak punya akses board). | |
+
 ## Designer — Sri (`designer@`)
 
 | ID | Langkah | Hasil yang diharapkan | Hasil |

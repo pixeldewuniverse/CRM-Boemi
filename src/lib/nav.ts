@@ -85,6 +85,7 @@ export const NAV: NavCategory[] = [
     icon: "proj",
     items: [
       { key: "boards", href: "/projects", label: "Boards & Projects", description: "Project boards and team boards per department: items, owners, timelines and status in one table." },
+      { key: "meetings", href: "/projects/meetings", label: "Minutes of Meeting", description: "Meeting summaries and decisions; each action item goes to its PIC on the project board (Kanban) or their task list." },
     ],
   },
   {

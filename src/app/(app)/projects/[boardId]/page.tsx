@@ -5,6 +5,7 @@ import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { BoardTable } from "@/components/board-table/board-table";
 import { ViewTabs } from "@/components/board-table/view-tabs";
 import { isBoardView, resolveView } from "@/lib/boards/views";
+import { visibleMeetingsWhere } from "@/lib/meetings";
 import type { Column, GroupData, ItemRow, Person } from "@/components/board-table/types";
 import { Toaster } from "@/components/board-table/ui";
 import { ArchiveBoardButton, EditBoardButton, MembersButton, ProjectStatusActions } from "@/components/forms/board-forms";
@@ -42,6 +43,11 @@ export default async function BoardPage({ params, searchParams }: PageProps<"/pr
     .where(and(eq(schema.boardViewPrefs.userId, user.id), eq(schema.boardViewPrefs.boardId, boardId)));
   // ?view= link → my default for this board → the board's default → Main Table.
   const { view, source } = resolveView(sp.view, pref?.view, board.defaultView);
+  const meetingWhere = await visibleMeetingsWhere(user);
+  const [{ n: meetingCount }] = await getDb()
+    .select({ n: sql<number>`count(*)::int` })
+    .from(schema.meetings)
+    .where(and(eq(schema.meetings.boardId, boardId), meetingWhere));
   const kanban = view === "kanban";
   const allInGroups = view !== "table" && view !== "kanban";
   const p = { ...parseBoardParams(sp), ...(view !== "table" ? { groupBy: undefined } : {}) };
@@ -158,6 +164,9 @@ export default async function BoardPage({ params, searchParams }: PageProps<"/pr
         </div>
         <div className="flex flex-wrap gap-2">
           {project && !archived && <ProjectStatusActions id={board.id} status={board.projectStatus ?? "draft"} canManage={access.manage} />}
+          <Link href={`/projects/meetings?board=${board.id}`} className="btn">
+            Minutes{meetingCount ? ` · ${meetingCount}` : ""}
+          </Link>
           <MembersButton boardId={board.id} members={members} people={peopleRows.map((u) => ({ value: u.id, label: u.name }))} canManage={access.manage && !archived} ownerId={board.ownerId} />
           {access.manage && !archived && (
             <EditBoardButton
@@ -209,6 +218,7 @@ export default async function BoardPage({ params, searchParams }: PageProps<"/pr
         project={project ? { budget: board.budget, actualCost: board.actualCost, dueOn: board.dueOn } : null}
         archived={archived}
         today={today}
+        initialItem={view === "table" && typeof sp.item === "string" && /^[0-9a-f-]{36}$/i.test(sp.item) ? sp.item : null}
       />
       <Toaster />
     </div>

@@ -259,6 +259,20 @@ Seed (`ensureBatch7Demo`):
 - beberapa follow-up yang lewat SLA;
 - satu tier yang di-override beserta alasannya.
 
+### Minutes of Meeting (Projects → Minutes of Meeting)
+
+`/projects/meetings` — notulen meeting yang langsung jadi pekerjaan.
+
+- **Isi**: judul, tanggal & jam (WIB), tempat/link, project/board (opsional), peserta internal + tamu, agenda, ringkasan, keputusan, **action items** (tugas, PIC, deadline, prioritas). Nomor `MOM-2026-001` (counter tahunan).
+- **Draft → Publish.** Saat publish (atau menyimpan MoM yang sudah publish), setiap action item yang belum punya tujuan dibuat:
+  - MoM dengan board → **item di board itu** (People = PIC, Timeline = hari ini → deadline, status awal, prioritas, grup pilihan) — langsung muncul di Kanban, Timeline, Calendar; aktivitas item mencatat "From MOM-…".
+  - MoM umum → **task di Tasks & Follow-up** milik PIC (type *meeting*, jatuh tempo 17:00 WIB).
+  - Status action item di MoM mengikuti item/task aslinya (Not started / Working on it / Done …). Baris yang sudah dibuat terkunci di form (diedit di board); menghapusnya hanya melepas tautan, item di board tetap.
+- **Tag orang**: `@Nama Lengkap` (atau `@NamaDepan` bila unik) di ringkasan/keputusan → notifikasi *meeting.mention*. Notifikasi lain: *meeting.published* (peserta), *meeting.action* (PIC, link langsung ke item: `/projects/<board>?view=table&item=<id>` membuka panel item).
+- **Aturan server** (`src/lib/meetings.ts`, `src/app/actions/meetings.ts`): MoM pada board hanya oleh editor penuh board itu, dan PIC harus orang yang bisa ditaruh di item board (anggota + departemen board); MoM umum: PIC harus salah satu peserta. Edit: penulis, Super Admin, editor penuh board. Lihat: penulis, peserta, PIC, yang bisa melihat board, Executive, Super Admin. Hapus: hanya draft (penulis/Super Admin). Board MoM yang sudah publish tidak bisa diganti.
+- **Print/PDF** `/print/meetings/<id>` dengan kop BOEMI. Board menampilkan tombol **Minutes · n** (daftar MoM board itu, + New MoM dengan board terisi).
+- Tabel `meetings`, `meeting_attendees`, `meeting_action_items` (migration `0014_minutes_of_meeting.sql`). Seed: MoM project Alas Harum (3 item di board), review sales Oktober (2 task), satu draft Marketing.
+
 ### Content Calendar (revisi)
 
 `/marketing/content` — kalender konten tempat brief, desain, review dan publish dikerjakan.
@@ -284,6 +298,18 @@ Mengikuti *BOEMI BOTANICALS — Brand Identity* (21.05.25).
 - **Logo**: `src/components/brand/logo.tsx` (`Logogram`, `Wordmark`, `Lockup`, `BrandMark`) — SVG hasil trace dari PDF dan PNG logo, warna `currentColor`. File publik `public/brand/` (`boemi-botanicals.png` untuk email, SVG untuk keperluan lain). Ganti path SVG dengan file resmi desainer bila sudah ada.
 - **Ikon**: favicon, ikon iPhone, ikon PWA/maskable (logogram putih di leaf green) dan badge notifikasi Android (logogram putih).
 - **Dokumen & email**: kop quotation (logogram + lockup, garis leaf green, judul Marcellus); email notifikasi otomatis memakai template HTML BOEMI (`brandedHtml` di `src/lib/email.ts`, logo dari `APP_URL/brand/boemi-botanicals.png`).
+
+## Test end-to-end
+
+Script di `tests/e2e/*.cjs` (Node + Playwright, butuh server dengan data demo dan `.next` hasil build):
+
+```bash
+npm run build && npm run db:migrate && SEED_ADMIN_PASSWORD=demo-password-123 npm run db:seed
+node .next/standalone/server.js &            # PORT=3123 HOSTNAME=127.0.0.1
+BASE_URL=http://127.0.0.1:3123 SEED_PASSWORD=demo-password-123 node tests/e2e/meetings.cjs
+```
+
+Setiap file mencetak `PASS/FAIL` per cek dan `n/m passed`; exit code ≠ 0 bila ada yang gagal. Test memanggil Server Action langsung juga, untuk membuktikan penolakan terjadi di server.
 
 ## Data demo
 
