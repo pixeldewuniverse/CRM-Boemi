@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // End-to-end scripts are plain CommonJS Node scripts (see README → Test end-to-end).
+    "tests/e2e/**",
   ]),
 ]);
 

@@ -38,6 +38,7 @@ export type BoardValues = {
   dueOn: string | null;
   dependencyMode: string;
   defaultView?: string | null;
+  requireApproval?: boolean;
 };
 
 function BoardFields({ project, o, b }: { project: boolean; o: BoardFormOptions; b?: BoardValues }) {
@@ -65,6 +66,12 @@ function BoardFields({ project, o, b }: { project: boolean; o: BoardFormOptions;
         options={BOARD_VIEWS.map((v) => ({ value: v, label: BOARD_VIEW_LABEL[v] }))}
         defaultValue={b?.defaultView ?? "table"}
         hint="Default tab for everyone. Each person can still set their own."
+      />
+      <CheckboxField
+        name="requireApproval"
+        label="Require approval to complete items"
+        defaultChecked={b?.requireApproval ?? false}
+        hint="Setting an item to Done sends it to the board owner (or the Board item workflow) first. Owners and department heads finish directly."
       />
     </>
   );

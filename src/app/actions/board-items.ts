@@ -12,6 +12,7 @@ import { between, tooClose } from "@/lib/boards/positions";
 import { enrich, loadGroupItems, loadSubitems, parseBoardParams, PAGE_SIZE, type ItemRow } from "@/lib/boards/queries";
 import { dependencyHolds } from "@/lib/boards/dependency-rules";
 import { brokenDependencies, logActivity, renumberGroup, wouldCycle } from "@/lib/boards/write";
+import { cancelBoardItemApproval, requestBoardItemApproval } from "@/lib/task-approvals";
 import { customerScope } from "@/lib/customers";
 import { ownedBy } from "@/lib/scope";
 import { sniffImage } from "@/lib/sniff-image";
@@ -19,7 +20,7 @@ import { buildKey, getStorage } from "@/lib/storage";
 
 type Fail = { ok: false; error: string };
 const fail = (error: string): Fail => ({ ok: false, error });
-export type ItemResult = { ok: true; item: ItemRow; conflict?: { by: string; at: string } } | Fail;
+export type ItemResult = { ok: true; item: ItemRow; conflict?: { by: string; at: string }; notice?: string } | Fail;
 
 const it = schema.boardItems;
 
@@ -166,10 +167,22 @@ export async function updateItemField(input: z.input<typeof Update>): Promise<It
     const r = z.string().nullable().safeParse(v);
     if (!r.success || (r.data && !labels.some((l) => l.key === r.data))) return fail("Unknown label.");
     if (field === "status") {
+      const done = labels.find((l) => l.key === r.data)?.category === "done";
+      const pendingComplete = item.approvalState === "pending" && item.approvalKind === "complete";
+      // Waiting for approval: only the board's managers may finish it themselves.
+      if (pendingComplete && done && !loaded.access.manage) return fail("Waiting for approval — the approver finishes this item.");
+      if (done && item.statusKey !== r.data && board.requireApproval && !loaded.access.manage && !pendingComplete) {
+        const req = await requestBoardItemApproval(user, item, board, { kind: "complete", targetStatus: r.data });
+        if (!req.ok) return fail(req.error);
+        await audit({ actorId: user.id, action: "submit", entity: "board_item", entityId: `${board.name} · ${item.name}`, changes: { approval: "requested to complete" } });
+        return { ok: true, item: await one(item.id), notice: "Sent for approval — it moves to Done once approved." };
+      }
+      if (pendingComplete) await cancelBoardItemApproval(item.id, user.id);
       [from, to] = [item.statusKey, r.data];
       patch.statusKey = r.data;
-      const done = labels.find((l) => l.key === r.data)?.category === "done";
       patch.completedAt = done ? (item.completedAt ?? new Date()) : null;
+      // Leaving Done after an approved completion: the next completion asks again.
+      if (!done && item.approvalKind === "complete") Object.assign(patch, { approvalState: null, approvalKind: null, approvalTargetStatus: null });
     } else {
       [from, to] = [item.priority, r.data];
       patch.priority = r.data;
@@ -307,6 +320,39 @@ export async function updateItemField(input: z.input<typeof Update>): Promise<It
   return { ok: true, item: await one(item.id), conflict };
 }
 
+/* ───────────── Approval ───────────── */
+
+const ReqApproval = z.object({ itemId: z.uuid(), approverId: z.uuid().optional(), note: z.string().trim().max(500).optional() });
+
+/** "Request approval" on any item: a sign-off by the board owner (or the person picked). */
+export async function requestItemApproval(input: z.input<typeof ReqApproval>): Promise<ItemResult> {
+  const user = await verifyUser();
+  const p = ReqApproval.safeParse(input);
+  if (!p.success) return fail("Invalid request.");
+  const loaded = await loadItem(user, p.data.itemId);
+  if (!loaded) return fail("Item not found.");
+  if (!loaded.editable) return fail("You can't change this item.");
+  if (loaded.item.approvalState === "pending") return fail("This item is already waiting for approval.");
+  const r = await requestBoardItemApproval(user, loaded.item, loaded.board, { kind: "review", approverId: p.data.approverId, note: p.data.note || undefined });
+  if (!r.ok) return fail(r.error);
+  await audit({ actorId: user.id, action: "submit", entity: "board_item", entityId: `${loaded.board.name} · ${loaded.item.name}`, changes: { approval: "requested", note: p.data.note || undefined } });
+  return { ok: true, item: await one(loaded.item.id), notice: "Approval requested." };
+}
+
+/** Withdraw a pending approval on an item (anyone who can edit it). */
+export async function withdrawItemApproval(input: { itemId: string }): Promise<ItemResult> {
+  const user = await verifyUser();
+  const id = z.uuid().safeParse(input.itemId);
+  if (!id.success) return fail("Invalid request.");
+  const loaded = await loadItem(user, id.data);
+  if (!loaded) return fail("Item not found.");
+  if (!loaded.editable) return fail("You can't change this item.");
+  if (loaded.item.approvalState !== "pending") return fail("Nothing is waiting for approval.");
+  await cancelBoardItemApproval(loaded.item.id, user.id);
+  await audit({ actorId: user.id, action: "update", entity: "board_item", entityId: `${loaded.board.name} · ${loaded.item.name}`, changes: { approval: "withdrawn" } });
+  return { ok: true, item: await one(loaded.item.id), notice: "Approval request withdrawn." };
+}
+
 /* ───────────── Bulk ───────────── */
 
 const Bulk = z.object({
@@ -340,6 +386,10 @@ export async function bulkItems(input: z.input<typeof Bulk>): Promise<{ ok: true
   if (p.data.action === "status") {
     statusLabels = labelsOf((await db.select({ s: schema.boardColumns.settings }).from(schema.boardColumns).where(and(eq(schema.boardColumns.boardId, p.data.boardId), eq(schema.boardColumns.key, "status"))))[0]?.s);
     if (!statusLabels.some((l) => l.key === p.data.statusKey)) return fail("Choose a status.");
+    // Approval boards: only the board's managers can bulk-finish items (others finish one by one, with approval).
+    if (statusLabels.find((l) => l.key === p.data.statusKey)?.category === "done" && found.board.requireApproval && !found.access.manage) {
+      return fail("This board needs an approval to complete items — set them to Done one at a time to send them for approval.");
+    }
   }
   if (p.data.action === "people") {
     const ok = await assignable(found.board);

@@ -6,6 +6,8 @@ import type { CurrentUser } from "@/lib/auth";
 import { rp } from "@/lib/format";
 import { notify, type NotificationType } from "@/lib/notifications";
 import { ROLE_LABEL, type Role } from "@/lib/roles";
+import { labelsOf } from "@/lib/boards/columns";
+import { logActivity } from "@/lib/boards/write";
 
 /**
  * Generic approval engine.
@@ -28,7 +30,9 @@ export const APPROVAL_ENTITIES = {
   project: { label: "Project", unit: "rp", requested: "approval.requested", decided: "approval.decided" },
   project_budget: { label: "Project budget", unit: "rp", requested: "approval.requested", decided: "approval.decided" },
   purchase_request: { label: "Purchase request", unit: "rp", requested: "approval.requested", decided: "approval.decided" },
-} as const satisfies Record<string, { label: string; unit: "rp" | "pct"; requested: NotificationType; decided: NotificationType }>;
+  board_item: { label: "Board item (project / team board)", unit: "none", requested: "approval.requested", decided: "approval.decided" },
+  task: { label: "Task (Tasks & Follow-up)", unit: "none", requested: "approval.requested", decided: "approval.decided" },
+} as const satisfies Record<string, { label: string; unit: "rp" | "pct" | "none"; requested: NotificationType; decided: NotificationType }>;
 export type ApprovalEntity = keyof typeof APPROVAL_ENTITIES;
 export const APPROVAL_ENTITY_KEYS = Object.keys(APPROVAL_ENTITIES) as ApprovalEntity[];
 
@@ -40,10 +44,13 @@ export const APPROVER_TYPES = {
 } as const;
 export type ApproverType = keyof typeof APPROVER_TYPES;
 
-export const formatAmount = (entity: string, amount: number) => (APPROVAL_ENTITIES[entity as ApprovalEntity]?.unit === "pct" ? `${amount}%` : rp(amount));
+export const formatAmount = (entity: string, amount: number) => {
+  const unit = APPROVAL_ENTITIES[entity as ApprovalEntity]?.unit;
+  return unit === "pct" ? `${amount}%` : unit === "none" ? "" : rp(amount);
+};
 
 type Db = ReturnType<typeof getDb>;
-type Step = { approverType: string; roles: string[]; userId: string | null; label: string | null };
+export type Step = { approverType: string; roles: string[]; userId: string | null; label: string | null };
 
 /** First active flow whose amount range contains `amount` (lowest priority number wins). */
 export async function resolveFlow(entityType: ApprovalEntity, amount: number, db: Db = getDb()) {
@@ -93,7 +100,18 @@ export async function resolveApprovers(step: Step, requesterId: string, db: Db =
   return { ids: admins, fallback: true };
 }
 
-export type SubmitInput = { entityType: ApprovalEntity; entityId: string; amount: number; title: string; link: string; requesterId: string };
+export type SubmitInput = {
+  entityType: ApprovalEntity;
+  entityId: string;
+  amount: number;
+  title: string;
+  link: string;
+  requesterId: string;
+  /** Use exactly these steps (e.g. an approver the requester picked) instead of a workflow. */
+  steps?: Step[];
+  /** Steps to use when no active workflow matches (instead of approving automatically). */
+  fallbackSteps?: Step[];
+};
 
 /**
  * Starts an approval. Any earlier pending request for the same record is
@@ -103,19 +121,26 @@ export type SubmitInput = { entityType: ApprovalEntity; entityId: string; amount
 export async function submitForApproval(input: SubmitInput): Promise<{ status: "approved" } | { status: "pending"; requestId: string }> {
   const db = getDb();
   await cancelApprovals(input.entityType, input.entityId);
-  const match = await resolveFlow(input.entityType, input.amount);
+  const flowMatch = input.steps?.length ? null : await resolveFlow(input.entityType, input.amount);
+  const match = input.steps?.length
+    ? { flow: null, steps: input.steps }
+    : flowMatch && flowMatch.steps.length
+      ? flowMatch
+      : input.fallbackSteps?.length
+        ? { flow: null, steps: input.fallbackSteps }
+        : null;
   if (!match || !match.steps.length) return { status: "approved" };
   const first = await resolveApprovers(match.steps[0], input.requesterId);
   const requestId = await db.transaction(async (tx) => {
     const [req] = await tx
       .insert(schema.approvalRequests)
-      .values({ flowId: match.flow.id, entityType: input.entityType, entityId: input.entityId, amount: input.amount, title: input.title, link: input.link, requesterId: input.requesterId })
+      .values({ flowId: match.flow?.id ?? null, entityType: input.entityType, entityId: input.entityId, amount: input.amount, title: input.title, link: input.link, requesterId: input.requesterId })
       .returning({ id: schema.approvalRequests.id });
     await tx.insert(schema.approvalActions).values(
       match.steps.map((s, i) => ({
         requestId: req.id,
         position: i + 1,
-        label: stepLabel(s),
+        label: s.label ?? stepLabel(s),
         approverType: s.approverType,
         roles: s.roles,
         userId: s.userId,
@@ -247,6 +272,15 @@ async function applyOutcome(tx: Tx, entityType: ApprovalEntity, entityId: string
         .set({ projectStatus: outcome === "approved" ? "active" : "draft" })
         .where(and(eq(schema.boards.id, entityId), eq(schema.boards.projectStatus, "pending_approval")));
       break;
+    case "board_item":
+      await applyBoardItemOutcome(tx, entityId, outcome, by, note);
+      break;
+    case "task":
+      await tx
+        .update(schema.tasks)
+        .set(outcome === "approved" ? { status: "done", completedAt: at } : { status: "in_progress", completedAt: null })
+        .where(and(eq(schema.tasks.id, entityId), eq(schema.tasks.status, "waiting_approval")));
+      break;
     default:
       // project_budget / purchase_request: wired up with the later project batches.
       break;
@@ -288,4 +322,29 @@ export async function simulateApproval(entityType: ApprovalEntity, amount: numbe
     steps.push({ position: s.position, label: stepLabel(s, s.userId ? names.get(s.userId) : null), approvers: who.ids.map((id) => names.get(id) ?? id), fallback: who.fallback });
   }
   return { flow: match.flow, steps };
+}
+
+/**
+ * Board item outcome. "complete": approved → the status it was moved to (Done)
+ * and completedAt; rejected → back to the board's "working" status with the
+ * note. "review": just records the sign-off.
+ */
+async function applyBoardItemOutcome(tx: Tx, itemId: string, outcome: "approved" | "rejected", by: string, note: string | null) {
+  const [item] = await tx.select().from(schema.boardItems).where(eq(schema.boardItems.id, itemId));
+  if (!item || item.approvalState !== "pending") return;
+  const patch: Partial<typeof schema.boardItems.$inferInsert> = { approvalState: outcome, approvalNote: note, approvalTargetStatus: null };
+  if (item.approvalKind === "complete") {
+    const [col] = await tx.select({ settings: schema.boardColumns.settings }).from(schema.boardColumns).where(and(eq(schema.boardColumns.boardId, item.boardId), eq(schema.boardColumns.key, "status")));
+    const labels = labelsOf(col?.settings);
+    if (outcome === "approved") {
+      const target = labels.find((l) => l.key === item.approvalTargetStatus) ?? labels.find((l) => l.category === "done");
+      patch.statusKey = target?.key ?? item.statusKey;
+      patch.completedAt = new Date();
+    } else {
+      patch.statusKey = labels.find((l) => l.category === "working")?.key ?? item.statusKey;
+      patch.completedAt = null;
+    }
+  }
+  await tx.update(schema.boardItems).set(patch).where(eq(schema.boardItems.id, itemId));
+  await logActivity(tx, itemId, by, "approval", "pending", note ? `${outcome}: ${note}` : outcome);
 }

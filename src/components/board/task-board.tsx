@@ -21,6 +21,7 @@ export function TaskBoard({ tasks, today }: { tasks: TaskCard[]; today: string }
     state.map((t) => (t.id === m.id ? { ...t, column: m.column } : t)),
   );
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const onDrop = (card: TaskCard, column: string) => {
     setError(null);
@@ -28,6 +29,7 @@ export function TaskBoard({ tasks, today }: { tasks: TaskCard[]; today: string }
       apply({ id: card.id, column });
       const res = await moveTask({ taskId: card.id, status: column as (typeof TASK_COLUMNS)[number] });
       if (!res.ok) setError(res.error);
+      setNotice(res.ok && res.notice ? res.notice : null);
     });
   };
 
@@ -40,6 +42,10 @@ export function TaskBoard({ tasks, today }: { tasks: TaskCard[]; today: string }
           </p>
         ) : pending ? (
           <p className="text-muted">Saving…</p>
+        ) : notice ? (
+          <p role="status" className="text-warn">
+            {notice}
+          </p>
         ) : (
           <p className="text-muted">Drag a card to another column to update it.</p>
         )}

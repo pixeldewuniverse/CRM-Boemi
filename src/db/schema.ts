@@ -933,6 +933,8 @@ export const boards = pgTable(
     approvalRequestId: uuid("approval_request_id").references(() => approvalRequests.id, { onDelete: "set null" }),
     dependencyMode: dependencyModeEnum("dependency_mode").notNull().default("flexible"),
     /** Tab the board opens on when the user hasn't picked their own (null = Main Table). */
+    /** Items need an approval before they count as done (status → Done waits for the approver). */
+    requireApproval: boolean("require_approval").notNull().default(false),
     defaultView: text("default_view"),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -1020,6 +1022,13 @@ export const boardItems = pgTable(
     isMilestone: boolean("is_milestone").notNull().default(false),
     values: jsonb("values").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    /** Approval on this item: pending | approved | rejected (null = none asked). */
+    approvalState: text("approval_state"),
+    /** complete = asked to finish it (status waits); review = a plain sign-off. */
+    approvalKind: text("approval_kind"),
+    /** The status the item moves to once a "complete" approval is granted. */
+    approvalTargetStatus: text("approval_target_status"),
+    approvalNote: text("approval_note"),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),

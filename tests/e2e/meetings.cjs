@@ -78,8 +78,9 @@ const A = "src/app/actions/meetings.ts";
   ok("PIC notified: action item", notes.includes("Action item for you: UAT packaging mockup"));
   ok("mentioned person notified", notes.includes("mentioned you in a MoM"));
   ok("attendee notified: MoM published", notes.includes("MoM: UAT kickoff — packaging"));
-  const r = await act(b, "designer", "src/app/actions/board-items.ts", "updateItemField", [{ itemId, field: "status", value: "done" }]);
-  ok("PIC marks the board item done", r.status === 200 && !/"ok":false/.test(r.text));
+  // Alas Harum needs approval to finish items (see approvals.cjs); the board owner finishes directly.
+  const r = await act(b, "pm", "src/app/actions/board-items.ts", "updateItemField", [{ itemId, field: "status", value: "done" }]);
+  ok("board item set to Done", r.status === 200 && !/"ok":false/.test(r.text));
   await p.goto(url, { waitUntil: "networkidle" });
   ok("MoM shows the item as Done", (await p.getByRole("row", { name: /UAT packaging mockup/ }).getByText("Done").count()) === 1);
   ok("designer can't edit the MoM (no Edit button)", (await p.getByRole("link", { name: /^Edit/ }).count()) === 0);
@@ -113,8 +114,9 @@ const A = "src/app/actions/meetings.ts";
   ok("non-author can't edit someone's MoM", refused(await act(b, "designer", A, "saveMeeting", [{}, fd({ ...base, id: seededId, items: "[]" })])));
   ok("published MoM can't be deleted", refused(await act(b, "pm", A, "deleteMeeting", [{}, fd({ id: url.split("/").pop() })])));
   p = await page(b, "finance");
-  const res = await p.goto(seededUrl);
-  ok("finance (no access) → not found", (await p.locator("h1").count()) === 0 || (await p.locator("h1").first().innerText()).trim() === "" || res.status() === 404);
+  const res = await p.goto(seededUrl, { waitUntil: "networkidle" });
+  const nf = await p.locator("body").innerText();
+  ok("finance (no access) → not found", res.status() === 404 || nf.includes("could not be found"));
   await p.context().close();
 
   /* ── print + phone ── */

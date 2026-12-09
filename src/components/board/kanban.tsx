@@ -152,6 +152,7 @@ function Draggable({ card, children }: { card: KanbanCard; children: ReactNode }
       ref={setNodeRef}
       {...listeners}
       {...attributes}
+      data-id={card.id}
       aria-roledescription="Draggable card"
       className={`touch-manipulation rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-accent ${
         card.movable ? "cursor-grab" : "cursor-default"

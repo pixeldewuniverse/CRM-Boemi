@@ -153,6 +153,7 @@ async function main() {
         await ensureBatch8Demo(tx as unknown as Db);
         await ensureBatch9Demo(tx as unknown as Db);
         await ensureBatch10Demo(tx as unknown as Db);
+        await ensureBatch11Demo(tx as unknown as Db);
       });
       return console.log("Demo data already present — skipping seed (batch 1 demo data checked).");
     }
@@ -180,6 +181,7 @@ async function main() {
       await ensureBatch8Demo(tx as unknown as Db);
       await ensureBatch9Demo(tx as unknown as Db);
       await ensureBatch10Demo(tx as unknown as Db);
+      await ensureBatch11Demo(tx as unknown as Db);
     });
     console.log("Seeded demo data: 8 users, 14 products, 12 accounts, leads, deals, quotations, orders (+12-month history), visits, tasks, campaigns, events, content.");
   } finally {
@@ -957,6 +959,48 @@ async function ensureBatch10Demo(db: Db) {
       .returning();
     await db.insert(schema.meetingAttendees).values([marketing, designer].map((userId) => ({ meetingId: m3.id, userId })));
     await db.insert(schema.meetingActionItems).values({ meetingId: m3.id, position: 0, description: "Two moodboards for the January theme", picId: designer, dueOn: D("2026-11-06"), priority: "medium" });
+  }
+}
+
+/* ── batch 11: task approvals — approval board, a pending item sign-off, waiting tasks wired to the inbox ── */
+async function ensureBatch11Demo(db: Db) {
+  const r = schema.approvalRequests;
+  const [any] = await db.select({ id: r.id }).from(r).where(inArray(r.entityType, ["board_item", "task"])).limit(1);
+  if (any) return;
+  const users = await db.select({ id: schema.users.id, email: schema.users.email, managerId: schema.users.managerId }).from(schema.users);
+  const by = (e: string) => users.find((x) => x.email === `${e}@example.test`);
+  const pm = by("pm");
+  const designer = by("designer");
+  const admin = by("admin");
+  const request = async (entityType: string, entityId: string, title: string, link: string, requesterId: string, approverId: string, label: string) => {
+    const [req] = await db.insert(r).values({ entityType, entityId, amount: 0, title, link, requesterId }).returning({ id: r.id });
+    await db.insert(schema.approvalActions).values({ requestId: req.id, position: 1, label, approverType: "user", userId: approverId, approverIds: [approverId], status: "pending" });
+  };
+
+  // Alas Harum: items need an approval to be done; Sri's label design is waiting for Rizky.
+  const [project] = await db.select().from(schema.boards).where(and(eq(schema.boards.kind, "project"), sql`${schema.boards.name} like 'Alas Harum%'`)).limit(1);
+  if (project && pm && designer) {
+    await db.update(schema.boards).set({ requireApproval: true }).where(eq(schema.boards.id, project.id));
+    const [item] = await db
+      .select({ id: schema.boardItems.id, name: schema.boardItems.name })
+      .from(schema.boardItems)
+      .innerJoin(schema.boardItemAssignees, eq(schema.boardItemAssignees.itemId, schema.boardItems.id))
+      .where(and(eq(schema.boardItems.boardId, project.id), eq(schema.boardItemAssignees.userId, designer.id), sql`${schema.boardItems.completedAt} is null`, sql`${schema.boardItems.values} ->> 'meeting' is null`))
+      .limit(1);
+    if (item) {
+      await db.update(schema.boardItems).set({ approvalState: "pending", approvalKind: "complete", approvalTargetStatus: "done" }).where(eq(schema.boardItems.id, item.id));
+      await db.insert(schema.boardItemActivity).values({ itemId: item.id, actorId: designer.id, field: "approval", from: null, to: "requested (to complete)" });
+      await request("board_item", item.id, `Complete: ${item.name} · ${project.name}`, `/projects/${project.id}?view=table&item=${item.id}`, designer.id, pm.id, "Board owner (Rizky Pratama)");
+    }
+  }
+
+  // Tasks already in "Waiting approval": give each a request to the creator (or the assignee's manager).
+  const waiting = await db.select().from(schema.tasks).where(eq(schema.tasks.status, "waiting_approval"));
+  for (const t of waiting) {
+    const assignee = users.find((u) => u.id === t.assigneeId);
+    const approver = t.createdBy && t.createdBy !== t.assigneeId ? t.createdBy : (assignee?.managerId ?? admin?.id);
+    if (!approver || approver === t.assigneeId) continue;
+    await request("task", t.id, `Complete: ${t.title}`, "/sales/tasks", t.assigneeId, approver, t.createdBy === approver ? "Task creator" : "Requester's direct manager");
   }
 }
 

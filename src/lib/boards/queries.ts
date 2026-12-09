@@ -57,6 +57,10 @@ export type ItemRow = {
   subitemCount: number;
   updatedAt: string;
   completedAt: string | null;
+  /** pending | approved | rejected (null = no approval asked) */
+  approvalState: string | null;
+  approvalKind: string | null;
+  approvalNote: string | null;
 };
 
 export type GroupSummary = { status: Record<string, number>; numbers: Record<string, number>; estimate: number; minStart: string | null; maxDue: string | null; people: number };
@@ -147,6 +151,9 @@ export async function enrich(rows: (typeof schema.boardItems.$inferSelect)[]): P
     subitemCount: subs.find((s) => s.parent === r.id)?.n ?? 0,
     updatedAt: r.updatedAt.toISOString(),
     completedAt: r.completedAt?.toISOString() ?? null,
+    approvalState: r.approvalState,
+    approvalKind: r.approvalKind,
+    approvalNote: r.approvalNote,
   }));
 }
 

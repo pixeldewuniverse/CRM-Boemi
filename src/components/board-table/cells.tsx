@@ -4,6 +4,7 @@ import { useState } from "react";
 import { labelsOf, type FileValue, type LinkValue } from "@/lib/boards/columns";
 import { Faces, LabelChip, Popover, rangeLabel, shortDate } from "./ui";
 import type { Column, ItemRow, Opt, Person } from "./types";
+import type { ItemResult } from "@/app/actions/board-items";
 
 export type CellCtx = {
   /** Today in Asia/Jakarta (yyyy-mm-dd), from the server. */
@@ -22,6 +23,10 @@ export type CellCtx = {
   removeDep: (item: ItemRow, predecessorId: string) => void;
   editLabels: (column: Column) => void;
   openItem: (item: ItemRow) => void;
+  /** Apply a server answer for an item (approval actions from the panel). */
+  settle: (prev: ItemRow, r: ItemResult) => void;
+  /** Board needs an approval to finish items. */
+  requireApproval: boolean;
 };
 
 const fmtNumber = (n: number, s: Record<string, unknown>) => `${s.prefix ? `${s.prefix} ` : ""}${n.toLocaleString("en-US")}${s.unit ? ` ${s.unit}` : ""}`;
@@ -191,7 +196,20 @@ export function Cell({ column, item, ctx }: { column: Column; item: ItemRow; ctx
       const labels = labelsOf(s);
       const field = isSystem ? column.type : `v:${column.key}`;
       return (
-        <Popover label={`${column.title}: ${labels.find((l) => l.key === key)?.label ?? "none"}`} disabled={!can} trigger={<LabelChip label={labels.find((l) => l.key === key)} className="w-full py-1" />}>
+        <Popover
+          label={`${column.title}: ${labels.find((l) => l.key === key)?.label ?? "none"}${isSystem && column.type === "status" && item.approvalState === "pending" ? " (waiting approval)" : ""}`}
+          disabled={!can}
+          trigger={
+            <span className="relative flex w-full flex-col">
+              <LabelChip label={labels.find((l) => l.key === key)} className="w-full py-1" />
+              {isSystem && column.type === "status" && item.approvalState === "pending" && (
+                <span className="absolute -right-1 -top-1.5 rounded-full bg-warn px-1 text-[10px] font-bold leading-4 text-white" title="Waiting approval">
+                  ⏳
+                </span>
+              )}
+            </span>
+          }
+        >
           {(close) => (
             <LabelPicker
               column={column}

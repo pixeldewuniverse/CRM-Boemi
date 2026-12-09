@@ -259,6 +259,16 @@ Seed (`ensureBatch7Demo`):
 - beberapa follow-up yang lewat SLA;
 - satu tier yang di-override beserta alasannya.
 
+### Approval untuk semua task
+
+Approval engine yang sama (Setting → Approval Workflows, inbox **Approvals**) sekarang juga untuk pekerjaan:
+
+- **Item board** (Kanban project/team board). Per board: **Edit details → Require approval to complete items**. Item yang diubah ke status Done (dari tabel, Kanban, panel) **tidak langsung selesai**: status tetap, badge *⏳ Waiting approval to finish*, request masuk ke approver. Disetujui → status Done + completedAt; ditolak → kembali ke *Working on it* dengan catatan (wajib). Owner board & kepala departemen menyelesaikan langsung. Bulk Done oleh non-owner ditolak. Mengubah status lain saat menunggu = menarik request.
+- **Request approval** manual di panel item (semua board): pilih approver (opsional) + catatan → *sign-off* (status tidak berubah), badge Approved/Rejected. Bisa **Withdraw**.
+- **Tasks & Follow-up**: Setting → Approval Workflows → **Task approvals**: `assigned` (default — task yang diberikan orang lain, mis. dari MoM), `all`, atau `off`. Pindah ke Done (atau kolom *Waiting approval*) mengirim request; pembuat task & manager menyelesaikan langsung. Disetujui → Done; ditolak → In progress.
+- **Approver**: orang yang dipilih pemohon → workflow aktif untuk *Board item* / *Task* → owner board / pembuat task → kepala departemen / atasan langsung pemohon → Super Admin. Pemohon tidak bisa menyetujui request-nya sendiri.
+- Kolom baru `boards.require_approval`, `board_items.approval_state/kind/target_status/note` (migration `0015_task_approvals.sql`), setting `tasks`. Logika: `src/lib/task-approvals.ts` + `applyOutcome` di `src/lib/approvals.ts`. Seed: board Alas Harum memakai approval, satu item Sri menunggu Rizky, task *Waiting approval* lama dihubungkan ke inbox.
+
 ### Minutes of Meeting (Projects → Minutes of Meeting)
 
 `/projects/meetings` — notulen meeting yang langsung jadi pekerjaan.
@@ -306,7 +316,7 @@ Script di `tests/e2e/*.cjs` (Node + Playwright, butuh server dengan data demo da
 ```bash
 npm run build && npm run db:migrate && SEED_ADMIN_PASSWORD=demo-password-123 npm run db:seed
 node .next/standalone/server.js &            # PORT=3123 HOSTNAME=127.0.0.1
-BASE_URL=http://127.0.0.1:3123 SEED_PASSWORD=demo-password-123 node tests/e2e/meetings.cjs
+BASE_URL=http://127.0.0.1:3123 SEED_PASSWORD=demo-password-123 node tests/e2e/meetings.cjs   # juga: tests/e2e/approvals.cjs
 ```
 
 Setiap file mencetak `PASS/FAIL` per cek dan `n/m passed`; exit code ≠ 0 bila ada yang gagal. Test memanggil Server Action langsung juga, untuk membuktikan penolakan terjadi di server.

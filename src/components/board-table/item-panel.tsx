@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ApprovalSection } from "./approval";
 import { itemDetail } from "@/app/actions/board-items";
 import { labelsOf } from "@/lib/boards/columns";
 import { Cell, type CellCtx } from "./cells";
@@ -23,6 +24,7 @@ const FIELD_NAMES: Record<string, string> = {
   dependency: "changed dependencies",
   link_account: "changed the account",
   link_deal: "changed the deal",
+  approval: "approval",
 };
 
 function show(v: unknown, column: Column | undefined, ctx: CellCtx): string {
@@ -110,6 +112,8 @@ export function ItemPanel({
             </label>
           </dd>
         </dl>
+
+        <ApprovalSection item={item} ctx={ctx} requireApproval={ctx.requireApproval} />
 
         {!item.parentItemId && (
           <section className="flex flex-col gap-2">

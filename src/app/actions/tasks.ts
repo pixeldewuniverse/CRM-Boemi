@@ -13,7 +13,10 @@ import { canSell, isManager } from "@/lib/permissions";
 import { customerScope } from "@/lib/customers";
 import { and } from "drizzle-orm";
 import { notify } from "@/lib/notifications";
-import type { MoveResult } from "./pipeline";
+import { cancelApprovals } from "@/lib/approvals";
+import { requestTaskApproval, taskNeedsApproval } from "@/lib/task-approvals";
+
+type MoveResult = { ok: true; notice?: string } | { ok: false; error: string };
 
 
 const Input = z.object({
@@ -40,6 +43,21 @@ export async function moveTask(input: z.input<typeof Input>): Promise<MoveResult
     return { ok: false, error: "Only the assignee or a sales manager can move this task." };
   }
   if (task.status === status) return { ok: true };
+  const tsk = { id: taskId, title: task.title, assigneeId: task.assigneeId, createdBy: task.createdBy };
+
+  // Waiting for approval: the approver finishes it from Approvals; moving it anywhere else withdraws the request.
+  if (task.status === "waiting_approval") {
+    if (status === "done" && (await taskNeedsApproval(user, tsk))) return { ok: false, error: "Waiting for approval — the approver finishes this task." };
+    await cancelApprovals("task", taskId);
+  }
+  // Asking for approval: the Waiting approval column, or Done on a task that needs one.
+  if (status === "waiting_approval" || (status === "done" && (await taskNeedsApproval(user, tsk)))) {
+    const r = await requestTaskApproval(user, tsk);
+    if (!r.ok) return { ok: false, error: r.error };
+    await audit({ actorId: user.id, action: "submit", entity: "task", entityId: task.title, changes: { status: [task.status, "waiting_approval"] } });
+    refresh();
+    return { ok: true, notice: "Sent for approval — it moves to Done once approved." };
+  }
 
   await db
     .update(t)
@@ -48,19 +66,7 @@ export async function moveTask(input: z.input<typeof Input>): Promise<MoveResult
 
   await audit({ actorId: user.id, action: "update", entity: "task", entityId: task.title, changes: { status: [task.status, status] } });
 
-  // Someone else needs to act: ask the approver, or tell the assignee.
-  if (status === "waiting_approval") {
-    const approver = task.managerId ?? task.createdBy;
-    if (approver && approver !== user.id) {
-      await notify({
-        userIds: [approver],
-        type: "task.assigned",
-        title: `Approval needed: ${task.title}`,
-        body: `${user.name} moved this task to ${TASK_STATUS[status].label}.`,
-        link: "/sales/tasks",
-      });
-    }
-  } else if (task.assigneeId !== user.id) {
+  if (task.assigneeId !== user.id) {
     await notify({
       userIds: [task.assigneeId],
       type: "task.assigned",

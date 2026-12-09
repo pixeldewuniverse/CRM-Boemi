@@ -171,7 +171,7 @@ export default async function BoardPage({ params, searchParams }: PageProps<"/pr
           {access.manage && !archived && (
             <EditBoardButton
               o={editOptions}
-              b={{ id: board.id, kind: board.kind, name: board.name, description: board.description, departmentId: board.departmentId, visibility: board.visibility, priority: board.priority, customerId: board.customerId, opportunityId: board.opportunityId, budget: board.budget, actualCost: board.actualCost, startOn: board.startOn, dueOn: board.dueOn, dependencyMode: board.dependencyMode, defaultView: board.defaultView }}
+              b={{ id: board.id, kind: board.kind, name: board.name, description: board.description, departmentId: board.departmentId, visibility: board.visibility, priority: board.priority, customerId: board.customerId, opportunityId: board.opportunityId, budget: board.budget, actualCost: board.actualCost, startOn: board.startOn, dueOn: board.dueOn, dependencyMode: board.dependencyMode, defaultView: board.defaultView, requireApproval: board.requireApproval }}
             />
           )}
           {access.manage && <ArchiveBoardButton id={board.id} archived={archived} />}
@@ -218,6 +218,7 @@ export default async function BoardPage({ params, searchParams }: PageProps<"/pr
         project={project ? { budget: board.budget, actualCost: board.actualCost, dueOn: board.dueOn } : null}
         archived={archived}
         today={today}
+        requireApproval={board.requireApproval}
         initialItem={view === "table" && typeof sp.item === "string" && /^[0-9a-f-]{36}$/i.test(sp.item) ? sp.item : null}
       />
       <Toaster />

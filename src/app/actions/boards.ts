@@ -43,6 +43,7 @@ const BoardInput = z.object({
   dueOn: z.iso.date("Pick a date.").optional(),
   dependencyMode: z.enum(["strict", "flexible", "none"]).default("flexible"),
   defaultView: z.enum(BOARD_VIEWS).optional(),
+  requireApproval: z.literal("on").optional(),
 });
 
 async function boardValues(user: CurrentUser, fd: FormData, current?: { departmentId: string | null }) {
@@ -80,6 +81,7 @@ async function boardValues(user: CurrentUser, fd: FormData, current?: { departme
       dueOn: project ? (d.dueOn ?? null) : null,
       dependencyMode: d.dependencyMode,
       defaultView: d.defaultView && d.defaultView !== "table" ? d.defaultView : null,
+      requireApproval: d.requireApproval === "on",
     },
   } as const;
 }

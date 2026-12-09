@@ -36,6 +36,7 @@ export type BoardView = "table" | "kanban" | "timeline" | "calendar" | "workload
 
 export type BoardTableProps = {
   initialItem?: string | null;
+  requireApproval?: boolean;
   boardId: string;
   columns: Column[];
   groups: GroupData[];
@@ -182,6 +183,7 @@ export function BoardTable(props: BoardTableProps) {
       return;
     }
     patchItem(prev.id, () => r.item);
+    if (r.notice) toast(r.notice, r.item.approvalState === "pending" ? "warn" : "ok");
     if (r.conflict) toast(`${r.conflict.by} also changed “${prev.name}” a moment ago — your change was saved on top.`, "warn");
   };
   const offline = (prev: ItemRow) => () => {
@@ -192,6 +194,8 @@ export function BoardTable(props: BoardTableProps) {
   const editable = (item: ItemRow) => !props.archived && access.edit && (!access.editAssignedOnly || item.assignees.includes(props.userId));
 
   const ctx: CellCtx = {
+    settle,
+    requireApproval: Boolean(props.requireApproval),
     today: props.today,
     people: props.people,
     accounts: props.accounts,

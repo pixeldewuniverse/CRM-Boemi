@@ -1,6 +1,7 @@
 "use client";
 
 import { Kanban, type KanbanCard } from "@/components/board/kanban";
+import { ApprovalBadge } from "./approval";
 import { colorHex, groupHex, labelsOf } from "@/lib/boards/columns";
 import type { CellCtx } from "./cells";
 import { Faces, LabelChip, shortDate } from "./ui";
@@ -76,6 +77,7 @@ export function KanbanView({
               {g && <span className="text-muted">{g.name}</span>}
               {i.priority && <LabelChip label={prio.find((l) => l.key === i.priority)} />}
               {i.subitemCount > 0 && <span className="text-muted">· {i.subitemCount} subitems</span>}
+              <ApprovalBadge item={i} />
             </div>
             <div className="flex items-center gap-2 text-xs">
               <Faces ids={i.assignees} people={ctx.people} size={22} />

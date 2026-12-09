@@ -52,6 +52,10 @@ export const SETTINGS = {
     slaWarm: z.coerce.number().int().min(1).max(30),
     slaCold: z.coerce.number().int().min(1).max(60),
   }),
+  /** Tasks & Follow-up: which tasks need an approval before they count as done. */
+  tasks: z.object({
+    completionApproval: z.enum(["assigned", "all", "off"]),
+  }),
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS;
@@ -86,6 +90,7 @@ export const DEFAULTS: { [K in SettingKey]: Settings<K> } = {
   },
   pipeline: { new: 10, contacted: 20, sampling: 35, quotation: 55, negotiation: 75 },
   qualification: { hotAt: 70, warmAt: 40, slaHot: 1, slaWarm: 3, slaCold: 7 },
+  tasks: { completionApproval: "assigned" },
 };
 
 /** `db` may be a transaction, so callers inside one don't need a second connection. */

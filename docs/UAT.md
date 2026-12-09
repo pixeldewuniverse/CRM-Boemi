@@ -118,6 +118,19 @@ Umum untuk semua skenario:
 | MOM-09 | Sebagai Wulan (Marketing): MoM tanpa board; PIC hanya bisa dipilih dari peserta; publish. | Task muncul di Tasks & Follow-up milik PIC. | |
 | MOM-10 | Sebagai Rina (Finance): buka link MoM project. | *Not found* (bukan peserta, tidak punya akses board). | |
 
+### Approval task (PM, Sri, Komang, Ayu, Dewi)
+
+| ID | Langkah | Hasil yang diharapkan | Hasil |
+| --- | --- | --- | --- |
+| APR-01 | PM: board Alas Harum → **Edit details**. | *Require approval to complete items* tercentang. | |
+| APR-02 | Sri: ubah status itemnya ke **Done** (tabel atau drag di Kanban). | Toast "Sent for approval"; status tetap; badge *⏳ Waiting approval to finish*. Ubah ke Done lagi → ditolak. | |
+| APR-03 | PM: **Approvals** → *Complete: …* → **Approve**. | Item jadi Done; Sri dapat notifikasi; MoM terkait ikut Done. | |
+| APR-04 | Komang: item lain ke Done; PM **Reject** tanpa alasan, lalu dengan alasan. | Tanpa alasan ditolak; dengan alasan → item kembali *Working on it*, catatan merah di panel item, Komang dapat notifikasi. | |
+| APR-05 | PM (owner) ubah itemnya sendiri ke Done. | Langsung Done tanpa approval. | |
+| APR-06 | Komang: panel item → **Request approval** → approver Ayu + catatan → kirim; lalu Ayu approve. | Hanya Ayu yang melihat request; setelah approve badge *✓ Approved*, status item tidak berubah. **Withdraw** membatalkan request baru. | |
+| APR-07 | Dewi: task dari MoM (dibuat Ayu) → drag ke **Done**. | Masuk *Waiting approval*; Ayu approve → Done. | |
+| APR-08 | Komang: task buatan sendiri → Done. Admin ganti **Task approvals** ke *All tasks*, ulangi. | Default: langsung Done. *All tasks*: perlu approval atasan. Perubahan setting tercatat di audit. | |
+
 ## Designer — Sri (`designer@`)
 
 | ID | Langkah | Hasil yang diharapkan | Hasil |

@@ -63,7 +63,7 @@ export default async function ApprovalsPage() {
                     )}
                   </p>
                   <p className="text-[13px] text-muted">
-                    <span className="font-semibold text-fg">{formatAmount(p.entityType, p.amount)}</span> · from {p.requester} · {fdatetime(p.createdAt)}
+                    {formatAmount(p.entityType, p.amount) && <span className="font-semibold text-fg">{formatAmount(p.entityType, p.amount)} · </span>}from {p.requester} · {fdatetime(p.createdAt)}
                   </p>
                   {stepList(p.id)}
                 </div>
@@ -93,7 +93,7 @@ export default async function ApprovalsPage() {
                   ) : (
                     m.title
                   )}{" "}
-                  <span className="font-normal text-muted">· {formatAmount(m.entityType, m.amount)}</span>
+                  {formatAmount(m.entityType, m.amount) && <span className="font-normal text-muted">· {formatAmount(m.entityType, m.amount)}</span>}
                 </p>
                 {stepList(m.id)}
                 {stepsOf(m.id)
