@@ -183,6 +183,9 @@ Umum untuk semua skenario:
 | MKT-11 | Setelah v2: **Approve → Schedule → Mark published** (isi link live post). | Status berurutan; link *View the live post* muncul; post tidak bisa di-drag / diedit lagi. | |
 | MKT-12 | Tulis komentar di tab **Activity**; ganti tampilan **Week** dan **List**; filter channel TikTok + *My turn*. | Komentar tampil dan designer dapat notifikasi; tiga tampilan & filter berjalan; di HP 375 px tampil sebagai agenda. | |
 | MKT-13 | Hapus post *Draft brief*; coba hapus post yang sudah *In review*. | Draft terhapus; tombol Delete tidak ada untuk post lain. | |
+| MKT-14 | Content Calendar (Month), bulan ini dan bulan lalu. | Post yang sudah ada desain menampilkan preview gambar; border sesuai status (biru *Scheduled*, hijau + ✓ *Published*, ungu *Approved*, kuning *In review*, merah *Revision*, abu-abu brief/design); legenda di bawah kalender. Carousel: badge *1/3*; post dengan link Canva saja: 🔗. | |
+| MKT-15 | Tampilan **Week**, lalu **List**, lalu buka di HP (375px). | Week: preview ukuran format (Reels/Story tegak 9:16, Carousel kotak). List/HP: thumbnail di kiri kartu, tanpa scroll horizontal. | |
+| DSG-05 | Sri (designer): upload PNG ke post *Ready for design*; buka Content Calendar. | Preview desain langsung muncul di kartu post itu (status *In design*, abu-abu). | |
 
 ## General Staff — Made (`staff@`)
 

@@ -3,7 +3,7 @@
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { useState, useTransition, type ReactNode } from "react";
 import { rescheduleContent } from "@/app/actions/content";
-import { CONTENT_CHANNELS, type ContentStatus } from "@/lib/content-flow";
+import { CALENDAR_LEGEND, CALENDAR_TONE, CONTENT_CHANNELS, type ContentStatus } from "@/lib/content-flow";
 import { CONTENT_FLOW, CONTENT_STATUS } from "@/lib/labels";
 import { dayNum, fromDay } from "@/lib/boards/dependency-rules";
 import { StatusPill } from "@/components/ui/pill";
@@ -24,15 +24,44 @@ export type Post = {
   myTurn: boolean;
   canMove: boolean;
   files: number;
+  /** First image / MP4 of the newest design version (or a reference image before any design). */
+  preview: { src: string; video: boolean; count: number; reference: boolean } | null;
 };
 type View = "month" | "week" | "list";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const SHOWN = 3;
-/** Left edge colour per status tone (text stays in the normal ink). */
-const EDGE: Record<string, string> = { neutral: "border-l-muted bg-surface-2", info: "border-l-info bg-info-soft", accent: "border-l-accent bg-accent-soft", warn: "border-l-warn bg-warn-soft", bad: "border-l-bad bg-bad-soft", ok: "border-l-ok bg-ok-soft" };
-const edge = (s: string) => EDGE[CONTENT_STATUS[s]?.tone ?? "neutral"];
+const edge = (s: ContentStatus) => CALENDAR_TONE[s].card;
+const TALL = new Set(["Reels", "Story", "Video"]);
+/** Keeps the post's own shape: 9:16 for Reels / Story / Video, 1:1 carousels, 4:5 feed. */
+const ratio = (f: string | null) => (f && TALL.has(f) ? "aspect-[9/16]" : f === "Carousel" ? "aspect-square" : "aspect-[4/5]");
+const linkOnly = (p: Post) => !p.preview && p.files > 0;
+
+/** Thumbnail of the post's media. Uploaded files stream through /api/files with the same access rules as the panel. */
+function Thumb({ p, className }: { p: Post; className: string }) {
+  const m = p.preview;
+  if (!m) return null;
+  return (
+    <span className={`relative block flex-none overflow-hidden rounded bg-surface-2 ${className}`} data-preview={p.id}>
+      {m.video ? (
+        <video src={`${m.src}#t=0.1`} muted playsInline preload="metadata" aria-hidden className="size-full object-cover" />
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element -- private file behind /api/files
+        <img src={m.src} alt="" loading="lazy" draggable={false} className="size-full object-cover" />
+      )}
+      {m.video && <span className="absolute inset-0 grid place-items-center text-lg text-white drop-shadow">▶</span>}
+      {m.count > 1 && <span className="absolute right-1 top-1 rounded bg-black/60 px-1 text-[10px] font-semibold text-white">1/{m.count}</span>}
+      {m.reference && <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1 text-[10px] text-white">Ref</span>}
+      {p.status === "published" && (
+        <span className="absolute left-1 top-1 grid size-4 place-items-center rounded-full bg-ok text-[10px] font-bold text-white" aria-hidden>
+          ✓
+        </span>
+      )}
+    </span>
+  );
+}
+
 const dow = (d: string) => (new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7;
 const short = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
 
@@ -44,22 +73,33 @@ function Chip({ p, onOpen, big = false }: { p: Post; onOpen: (id: string) => voi
       type="button"
       {...attributes}
       {...listeners}
+      data-status={p.status}
       aria-roledescription={p.canMove ? "Draggable post" : undefined}
-      aria-label={`${p.time} ${p.title}, ${CONTENT_STATUS[p.status].label}${p.myTurn ? ", your turn" : ""}`}
+      aria-label={`${p.time} ${p.title}, ${CONTENT_STATUS[p.status].label}${p.preview ? ", with preview" : ""}${p.myTurn ? ", your turn" : ""}`}
       onClick={() => onOpen(p.id)}
-      className={`flex w-full min-w-0 flex-col rounded border-l-4 px-1.5 py-0.5 text-left ${edge(p.status)} ${p.canMove ? "cursor-grab touch-manipulation" : ""} ${isDragging ? "opacity-30" : ""} ${p.myTurn ? "ring-2 ring-accent" : ""}`}
+      className={`flex w-full min-w-0 flex-col gap-1 rounded-md border-2 p-1 text-left ${edge(p.status)} ${p.canMove ? "cursor-grab touch-manipulation" : ""} ${isDragging ? "opacity-30" : ""}`}
       title={`${p.title} — ${CONTENT_STATUS[p.status].label}`}
     >
-      <span className="flex min-w-0 items-center gap-1 text-[11px]">
+      <Thumb p={p} className={big ? `w-full ${ratio(p.format)}` : "h-14 w-full"} />
+      <span className="flex min-w-0 items-center gap-1 px-0.5 text-[11px]">
+        {p.myTurn && <span className="size-2 flex-none rounded-full bg-accent" title="Your turn" aria-hidden />}
         <span className="flex-none tabular-nums text-muted">{p.time}</span>
         <span className="truncate font-semibold">{p.title}</span>
+        {linkOnly(p) && (
+          <span className="ml-auto flex-none" title="Design shared as a link" aria-hidden>
+            🔗
+          </span>
+        )}
       </span>
       {big && (
-        <span className="mt-0.5 flex flex-col gap-0.5 text-[11px] text-muted">
+        <span className="flex flex-col gap-0.5 px-0.5 text-[11px] text-muted">
           <span className="truncate">
             {p.channels.join(" · ")} · {p.format}
           </span>
-          <span className="truncate">{CONTENT_STATUS[p.status].label}{p.files ? ` · ${p.files} file${p.files > 1 ? "s" : ""}` : ""}</span>
+          <span className="truncate">
+            <span className="font-semibold">{CONTENT_STATUS[p.status].label}{p.status === "published" ? " ✓" : ""}</span>
+            {p.files ? ` · ${p.files} file${p.files > 1 ? "s" : ""}` : ""}
+          </span>
         </span>
       )}
     </button>
@@ -213,7 +253,12 @@ export function ContentCalendar({
           );
         })}
       </div>
-      <DragOverlay dropAnimation={null}>{active ? <div className={`w-40 rounded border-l-4 px-1.5 py-0.5 text-[11px] font-semibold shadow-panel ${edge(active.status)}`}>{active.title}</div> : null}</DragOverlay>
+      <DragOverlay dropAnimation={null}>{active ? (
+            <div className={`flex w-40 flex-col gap-1 rounded-md border-2 p-1 text-[11px] font-semibold shadow-panel ${edge(active.status)}`}>
+              <Thumb p={active} className="h-14 w-full" />
+              {active.title}
+            </div>
+          ) : null}</DragOverlay>
     </DndContext>
   );
 
@@ -234,7 +279,9 @@ export function ContentCalendar({
                 .sort((a, b) => a.time.localeCompare(b.time))
                 .map((p) => (
                   <li key={p.id}>
-                    <button type="button" onClick={() => open(p.id)} className={`flex w-full flex-col gap-0.5 rounded-lg border border-l-4 border-line px-3 py-2 text-left ${edge(p.status).split(" ")[0]} ${p.myTurn ? "ring-2 ring-accent" : ""}`}>
+                    <button type="button" data-status={p.status} onClick={() => open(p.id)} className={`flex w-full gap-3 rounded-lg border-2 px-3 py-2 text-left ${edge(p.status)}`}>
+                      <Thumb p={p} className={`w-16 ${ratio(p.format)}`} />
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="flex flex-wrap items-center gap-2 text-xs">
                         <span className="tabular-nums text-muted">{p.time}</span>
                         <span className="font-semibold">{p.channels.join(" · ")}</span>
@@ -248,7 +295,9 @@ export function ContentCalendar({
                       <span className="text-xs text-muted">
                         Writer {p.writer ?? "—"} · Designer {p.designer ?? "—"}
                         {p.files ? ` · ${p.files} file${p.files > 1 ? "s" : ""}` : ""}
+                        {linkOnly(p) && <span aria-hidden> · 🔗</span>}
                         {p.myTurn && <span className="ml-1 font-semibold text-accent">· your turn</span>}
+                      </span>
                       </span>
                     </button>
                   </li>
@@ -319,6 +368,20 @@ export function ContentCalendar({
       {view === "month" && grid("min-h-28", false)}
       {view === "week" && grid("min-h-80", true)}
       {view !== "list" && agenda(inRange, false, view === "week" ? "Nothing planned this week." : "Nothing planned this month.")}
+      <ul aria-label="Status colours" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+        {CALENDAR_LEGEND.map((l) => (
+          <li key={l.label} className="flex items-center gap-1.5">
+            <span className={`size-2.5 rounded-sm ${l.dot}`} aria-hidden />
+            {l.label}
+          </li>
+        ))}
+        {turnCount > 0 && (
+          <li className="flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-accent" aria-hidden />
+            Your turn
+          </li>
+        )}
+      </ul>
       {view !== "list" && <p className="hidden text-xs text-muted md:block">{canCreate ? "Hover a day and press + to start a brief. Drag a post to another day to move it." : "Click a post to see its brief and design."}</p>}
       {view === "list" && agenda(shown, true, "No content matches these filters.")}
 

@@ -314,7 +314,8 @@ Approval engine yang sama (Setting → Approval Workflows, inbox **Approvals**) 
 
 `/marketing/content` — kalender konten tempat brief, desain, review dan publish dikerjakan.
 
-- **Tampilan Month / Week / List** (CSS grid, minggu mulai Senin, WIB). Chip berwarna sesuai status; garis biru = *giliranmu*. Filter status, channel, *My turn*. Di HP: agenda per hari. URL `?view=week` dan `?open=<id>` bisa dibagikan (notifikasi langsung membuka post).
+- **Tampilan Month / Week / List** (CSS grid, minggu mulai Senin, WIB). Kartu punya **border penuh sesuai status** — abu-abu = brief/design, kuning = *In review*, merah = *Revision*, ungu = *Approved*, biru = *Scheduled*, hijau + ✓ = *Published* (legenda di bawah kalender); titik hijau = *giliranmu*.
+- **Preview media di kalender**: setelah desain di-upload, gambar pertama versi desain terbaru tampil di kartu (Month: strip kecil; Week: ukuran asli format — 9:16 Reels/Story/Video, 1:1 Carousel, 4:5 Feed; List & HP: thumbnail kiri). MP4 tampil frame pertama dengan ▶, beberapa file = badge *1/3*, sebelum ada desain dipakai gambar referensi (badge *Ref*), desain berupa link saja = 🔗. File privat tetap lewat `/api/files` (aturan akses sama). Filter status, channel, *My turn*. Di HP: agenda per hari. URL `?view=week` dan `?open=<id>` bisa dibagikan (notifikasi langsung membuka post).
 - **Buat brief dari kalender**: tombol **+ Brief** atau **+** pada tanggal (tanggal terisi). Isi: judul, tanggal & jam publish, channel, format, campaign, writer, designer, objective, key message, guideline desain, caption, CTA, produk, hashtag; opsi *Send to the designer right away*.
 - **Drag post** ke hari lain = pindah tanggal (jam tetap). Hanya pihak writer; post *published* terkunci. Designer diberi tahu.
 - **Panel post** (klik chip): tab **Brief** (+ referensi file/link), **Design** (upload per versi v1, v2…, preview gambar/video), **Activity** (riwayat + komentar). Tombol langkah workflow sesuai role.
@@ -343,7 +344,7 @@ Script di `tests/e2e/*.cjs` (Node + Playwright, butuh server dengan data demo da
 ```bash
 npm run build && npm run db:migrate && SEED_ADMIN_PASSWORD=demo-password-123 npm run db:seed
 node .next/standalone/server.js &            # PORT=3123 HOSTNAME=127.0.0.1
-BASE_URL=http://127.0.0.1:3123 SEED_PASSWORD=demo-password-123 node tests/e2e/meetings.cjs   # juga: tests/e2e/approvals.cjs, tests/e2e/whatsapp.cjs
+BASE_URL=http://127.0.0.1:3123 SEED_PASSWORD=demo-password-123 node tests/e2e/meetings.cjs   # juga: approvals, whatsapp, meetings-more, meetings-views, content-preview, smoke
 ```
 
 `whatsapp.cjs` butuh server dengan `WHATSAPP_DRIVER=mock WHATSAPP_ENABLED=on WHATSAPP_APP_SECRET=test-app-secret WHATSAPP_VERIFY_TOKEN=verify-me-123`.
@@ -355,6 +356,8 @@ Setiap file mencetak `PASS/FAIL` per cek dan `n/m passed`; exit code ≠ 0 bila 
 `src/db/seed.ts` mengisi data dummy dari demo (`src/db/demo/demo-data.json`): 8 user persona, 12 akun, 14 produk, lead, deal, quotation, order + riwayat 12 bulan, visit, task, target, campaign, event, konten. Tanggal digeser supaya "hari ini" di demo = hari seed dijalankan.
 
 Data Batch 1 (`ensureBatch1Demo`, aman dijalankan berulang — juga mengisi database staging yang sudah di-seed sebelumnya): satuan produk, catatan kontak, 13 log aktivitas, target 4 metrik (bulan ini & lalu), riwayat pembayaran deposit/pelunasan, status pengiriman, data perusahaan dummy untuk PDF, counter nomor dokumen yang melanjutkan nomor demo, 1 quotation draft dengan diskon 15% yang menunggu approval manager, tautan campaign di beberapa akun.
+
+Preview Content Calendar (`ensureBatch13Demo`): gambar desain dummy (SVG di `public/demo/content/`, palet BOEMI, label *DEMO DESIGN*) untuk post *Published, Scheduled, In review, In design* (carousel 3 slide), *Revision*, *Approved*, plus moodboard referensi pada satu *Draft brief*. Tidak memakai storage, jadi jalan di staging tanpa token Blob.
 
 Data Content Calendar (`ensureBatch8Demo`): guideline di semua post, 3 post Desember, riwayat status lengkap, desain v1 (link Canva dummy) + referensi moodboard, satu post *Revision* dengan catatan dan komentar designer (versi berikutnya v2), satu post *In review* dengan komentar manager, link live post pada yang *published*.
 

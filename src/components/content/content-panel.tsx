@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { addContentComment, deleteContent, loadContentDetail, moveContent, removeContentAsset, uploadContentAsset, type ContentDetail } from "@/app/actions/content";
 import { CONTENT_STATUS } from "@/lib/labels";
-import { MAX_CONTENT_FILE_MB, type ContentStep } from "@/lib/content-flow";
+import { MAX_CONTENT_FILE_MB, mediaSrc, type ContentStep } from "@/lib/content-flow";
 import { StatusPill } from "@/components/ui/pill";
 import { FormDialog } from "@/components/forms/form-dialog";
 import { EditBriefButton, type BriefOptions } from "./brief-form";
@@ -16,18 +16,19 @@ const when = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
 const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" });
 const kb = (n: number | null) => (n == null ? "" : n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-const src = (a: Asset) => (a.fileKey ? `/api/files/${a.fileKey}` : (a.url ?? "#"));
+const src = (a: Asset) => mediaSrc(a)?.src ?? (a.fileKey ? `/api/files/${a.fileKey}` : (a.url ?? "#"));
 
 function Preview({ a }: { a: Asset }) {
-  if (a.fileKey && a.mime?.startsWith("image/")) {
+  const m = mediaSrc(a);
+  if (m && !m.video) {
     return (
-      <a href={src(a)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-line bg-surface-2">
+      <a href={m.src} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-line bg-surface-2">
         {/* eslint-disable-next-line @next/next/no-img-element -- private file behind /api/files */}
-        <img src={src(a)} alt={a.name} className="max-h-72 w-full object-contain" loading="lazy" />
+        <img src={m.src} alt={a.name} className="max-h-72 w-full object-contain" loading="lazy" />
       </a>
     );
   }
-  if (a.fileKey && a.mime === "video/mp4") return <video src={src(a)} controls preload="metadata" className="max-h-72 w-full rounded-lg border border-line bg-black" />;
+  if (m) return <video src={m.src} controls preload="metadata" className="max-h-72 w-full rounded-lg border border-line bg-black" />;
   return null;
 }
 
@@ -36,7 +37,7 @@ function AssetRow({ a, canRemove, onRemove }: { a: Asset; canRemove: boolean; on
     <li className="flex flex-col gap-1.5">
       <Preview a={a} />
       <div className="flex min-w-0 items-center gap-2 text-[13px]">
-        <span className="grid size-7 flex-none place-items-center rounded-md bg-surface-2 text-[10px] font-bold uppercase text-muted">{a.url ? "link" : (a.mime?.split("/")[1] ?? "file").replace("jpeg", "jpg")}</span>
+        <span className="grid size-7 flex-none place-items-center rounded-md bg-surface-2 text-[10px] font-bold uppercase text-muted">{a.url && !mediaSrc(a) ? "link" : (a.mime?.split("/")[1] ?? "file").replace("jpeg", "jpg").replace("svg+xml", "svg")}</span>
         <a href={src(a)} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate font-semibold text-accent hover:underline">
           {a.name}
         </a>

@@ -57,3 +57,35 @@ export const canUploadDesign = (role: string, userId: string, designerId: string
 export const canComment = (role: string, userId: string, designerId: string | null) => isWriter(role) || (role === "designer" && designerId === userId);
 
 export const MAX_CONTENT_FILE_MB = 4;
+
+/** Calendar card colours per status: border + soft fill (text stays in the normal ink). */
+export const CALENDAR_TONE: Record<ContentStatus, { card: string; dot: string }> = {
+  draft_brief: { card: "border-muted/50 bg-surface-2", dot: "bg-muted" },
+  ready_for_design: { card: "border-muted/50 bg-surface-2", dot: "bg-muted" },
+  in_design: { card: "border-muted/50 bg-surface-2", dot: "bg-muted" },
+  in_review: { card: "border-warn bg-warn-soft", dot: "bg-warn" },
+  revision: { card: "border-bad bg-bad-soft", dot: "bg-bad" },
+  approved: { card: "border-violet bg-violet-soft", dot: "bg-violet" },
+  scheduled: { card: "border-info bg-info-soft", dot: "bg-info" },
+  published: { card: "border-ok bg-ok-soft", dot: "bg-ok" },
+};
+export const CALENDAR_LEGEND: { label: string; dot: string }[] = [
+  { label: "Brief / design", dot: "bg-muted" },
+  { label: "In review", dot: "bg-warn" },
+  { label: "Revision", dot: "bg-bad" },
+  { label: "Approved", dot: "bg-violet" },
+  { label: "Scheduled", dot: "bg-info" },
+  { label: "Published ✓", dot: "bg-ok" },
+];
+
+/** Demo designs shipped in /public (seed only); real uploads stream through /api/files. */
+export const DEMO_MEDIA = "/demo/content/";
+export type MediaRef = { fileKey: string | null; url: string | null; mime: string | null };
+/** Where an image / MP4 can be previewed from, or null for links and PDFs. */
+export function mediaSrc(a: MediaRef): { src: string; video: boolean } | null {
+  const video = a.mime === "video/mp4";
+  if (!video && !a.mime?.startsWith("image/")) return null;
+  if (a.fileKey) return { src: `/api/files/${a.fileKey}`, video };
+  if (a.url?.startsWith(DEMO_MEDIA) && !a.url.includes("..")) return { src: a.url, video };
+  return null;
+}

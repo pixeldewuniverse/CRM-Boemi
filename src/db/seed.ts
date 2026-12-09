@@ -155,6 +155,7 @@ async function main() {
         await ensureBatch10Demo(tx as unknown as Db);
         await ensureBatch11Demo(tx as unknown as Db);
         await ensureBatch12Demo(tx as unknown as Db);
+        await ensureBatch13Demo(tx as unknown as Db);
       });
       return console.log("Demo data already present — skipping seed (batch 1 demo data checked).");
     }
@@ -184,6 +185,7 @@ async function main() {
       await ensureBatch10Demo(tx as unknown as Db);
       await ensureBatch11Demo(tx as unknown as Db);
       await ensureBatch12Demo(tx as unknown as Db);
+      await ensureBatch13Demo(tx as unknown as Db);
     });
     console.log("Seeded demo data: 8 users, 14 products, 12 accounts, leads, deals, quotations, orders (+12-month history), visits, tasks, campaigns, events, content.");
   } finally {
@@ -1592,3 +1594,41 @@ main().catch((err) => {
   console.error(err);
   process.exit(1);
 });
+
+/* ── batch 13: content calendar previews — demo design images (static, /public/demo/content) ── */
+async function ensureBatch13Demo(db: Db) {
+  const a = schema.contentAssets;
+  const [any] = await db.select({ id: a.id }).from(a).where(sql`${a.url} like '/demo/content/%'`).limit(1);
+  if (any) return;
+  const [designer] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, "designer@example.test"));
+  const [writer] = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, "marketing@example.test"));
+  // [post title, kind, files]
+  const media: [string, "design" | "reference", string[]][] = [
+    ["Resort amenity case study", "design", ["resort-case-study.svg"]],
+    ["Spa therapist testimonial in Lombok", "design", ["therapist-testimonial.svg"]],
+    ["The Senja bath ritual in 3 steps", "design", ["senja-ritual.svg"]],
+    ["Behind the making of Rempah Body Butter", "design", ["body-butter.svg"]],
+    ["Eco-friendly amenities for hotels", "design", ["eco-amenities-1.svg", "eco-amenities-2.svg", "eco-amenities-3.svg"]],
+    ["Hamper pre-orders are open", "design", ["hamper-preorder.svg"]],
+    ["Therapist tips: choosing a massage oil", "design", ["massage-oil.svg"]],
+    ["Live from Sanur Weekend Market", "reference", ["sanur-moodboard.svg"]],
+  ];
+  for (const [title, kind, files] of media) {
+    const [post] = await db.select({ id: schema.contentItems.id, createdAt: schema.contentItems.createdAt }).from(schema.contentItems).where(eq(schema.contentItems.title, title)).limit(1);
+    if (!post) continue;
+    const by = kind === "design" ? designer?.id : writer?.id;
+    await db.insert(a).values(
+      files.map((f, i) => ({
+        contentId: post.id,
+        kind,
+        version: kind === "design" ? 1 : 0,
+        name: `${title}${files.length > 1 ? ` — slide ${i + 1}` : ""} (${kind === "design" ? "v1" : "moodboard"}).svg`,
+        url: `/demo/content/${f}`,
+        mime: "image/svg+xml",
+        size: 4096,
+        uploadedBy: by ?? null,
+        createdAt: new Date(post.createdAt.getTime() - 5 * 86_400_000 + i * 60_000),
+      })),
+    );
+  }
+}
