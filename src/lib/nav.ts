@@ -1,5 +1,5 @@
 /**
- * Navigation — mirrors the Phase 1 demo (demo.pixeldew.xyz):
+ * Navigation — mirrors the Phase 1 demo (demo.boemibotanicals.com):
  * 10 menus, each with submenus. Every submenu has its own page at
  * src/app/(app)/<menu>/<page>/page.tsx.
  */

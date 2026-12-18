@@ -28,6 +28,22 @@ npm run db:seed               # data dummy: admin/manager/sales @example.test
 npm run dev
 ```
 
+### Domain
+
+| | URL |
+| --- | --- |
+| Staging tools (Vercel `crm-boemi`) | **https://tools.boemibotanicals.com** (`crm-boemi.vercel.app` diarahkan ke sini) |
+| Demo Phase 1 | https://demo.boemibotanicals.com |
+| Production (Cloud Run, nanti) | tetap **tools.boemibotanicals.com** — saat pindah ke Google Cloud cukup ubah DNS ke Cloud Run, `APP_URL` tidak berubah |
+
+Tidak ada domain yang ditulis di kode; semua link (email, notifikasi, undangan user, webhook WhatsApp, logo email) memakai env **`APP_URL`**. Langkah ganti domain:
+
+1. Vercel → project `crm-boemi` → **Settings → Domains** → tambah `tools.boemibotanicals.com`.
+2. Di DNS `boemibotanicals.com`: buat record **CNAME** `tools` dengan nilai yang ditampilkan Vercel; tunggu status *Valid Configuration* (SSL otomatis).
+3. Di daftar Domains, set `crm-boemi.vercel.app` (dan domain pixeldew lama, bila ada) → **Redirect to** `tools.boemibotanicals.com` (308).
+4. Ubah env **`APP_URL=https://tools.boemibotanicals.com`** (Production & Preview) lalu **Redeploy**.
+5. Setelah pindah: user perlu **login ulang** (cookie per domain) dan **mengaktifkan ulang notifikasi push** di perangkatnya; ganti `CRM_SYNC_URL` di journey site ke `https://tools.boemibotanicals.com/api/leads/journey` (key tetap); webhook WhatsApp di Meta (bila sudah dipakai) ke `https://tools.boemibotanicals.com/api/whatsapp/webhook`.
+
 ### Di Vercel (tanpa terminal)
 
 Script `vercel-build` otomatis menjalankan **migrasi** lalu **seed dummy** setiap deploy, sebelum `next build`:
@@ -68,7 +84,7 @@ src/
     schema.ts         skema Phase 1 (16 tabel)
     seed.ts           data dummy
   lib/
-    nav.ts            menu & submenu (10 menu, 41 submenu, sama dengan demo.pixeldew.xyz)
+    nav.ts            menu & submenu (10 menu, 41 submenu, sama dengan demo.boemibotanicals.com)
     roles.ts          daftar role + label
     auth.ts           Data Access Layer: getCurrentUser / verifyUser / requireRole
     customers.ts      scope data per role (sales hanya lihat customer miliknya)
@@ -84,7 +100,7 @@ drizzle/              file migrasi SQL (commit ke git)
 
 ## Menu
 
-Struktur menu mengikuti demo Phase 1 (`demo.pixeldew.xyz`), didefinisikan di `src/lib/nav.ts`; setiap submenu punya halaman di `src/app/(app)/<menu>/<halaman>/page.tsx`.
+Struktur menu mengikuti demo Phase 1 (`demo.boemibotanicals.com`), didefinisikan di `src/lib/nav.ts`; setiap submenu punya halaman di `src/app/(app)/<menu>/<halaman>/page.tsx`.
 
 - **Dashboard, Sales, Marketing, Event, Database, Report, Setting** membaca database. Sales hanya melihat data miliknya; Setting hanya untuk Admin & Sales Manager.
 - **E-Commerce, Store (Later) dan Consignment (Add-on)** — modul Phase 2 dan selanjutnya — **disembunyikan** untuk sekarang: tidak muncul di menu dan pencarian, URL-nya dialihkan ke Dashboard (`src/proxy.ts`). Halamannya (data contoh statis dari `src/lib/preview.ts`) tetap ada di kode; tampilkan lagi dengan `SHOW_LATER_PHASES = true` di `src/lib/nav.ts`.

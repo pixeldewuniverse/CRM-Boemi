@@ -1,5 +1,5 @@
 /**
- * Seeds DUMMY demo data only (taken from the Phase 1 demo, demo.pixeldew.xyz).
+ * Seeds DUMMY demo data only (taken from the Phase 1 demo, demo.boemibotanicals.com).
  * Never load real BOEMI customer data into the staging database — real data
  * goes in after the move to BOEMI's Google Cloud.
  *
